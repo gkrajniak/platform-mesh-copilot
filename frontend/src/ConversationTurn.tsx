@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react'
 import { AnswerText } from './AnswerText'
 import { ApprovalCard } from './ApprovalCard'
 import { describeToolCall, shortHeading, sourceKey } from './answer'
+import { copyToClipboard, type CopyResult } from './clipboard'
 import type { Turn } from './conversation'
 
-const COPIED_FEEDBACK_MS = 2000
+const COPY_FEEDBACK_MS = 2000
+const COPY_LABELS: Record<CopyResult, string> = {
+  copied: 'Copied',
+  blocked: 'Copy blocked by the page',
+}
 
 interface ConversationTurnProps {
   turn: Turn
@@ -16,19 +21,18 @@ function ignore() {}
 
 export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: ConversationTurnProps) {
   const { question, modelName, answer } = turn
-  const [copied, setCopied] = useState(false)
+  const [copyResult, setCopyResult] = useState<CopyResult | null>(null)
 
   useEffect(() => {
-    if (!copied) {
+    if (!copyResult) {
       return
     }
-    const timer = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+    const timer = setTimeout(() => setCopyResult(null), COPY_FEEDBACK_MS)
     return () => clearTimeout(timer)
-  }, [copied])
+  }, [copyResult])
 
   async function copyAnswer() {
-    await navigator.clipboard.writeText(answer.text)
-    setCopied(true)
+    setCopyResult(await copyToClipboard(answer.text))
   }
 
   return (
@@ -61,7 +65,7 @@ export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: 
                 onClick={() => void copyAnswer()}
                 className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-100"
               >
-                {copied ? 'Copied' : 'Copy answer'}
+                {copyResult ? COPY_LABELS[copyResult] : 'Copy answer'}
               </button>
             )}
           </div>
