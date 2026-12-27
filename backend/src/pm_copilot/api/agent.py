@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 from uuid import UUID
@@ -7,21 +8,30 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, SecretStr
 
-from pm_copilot.account.gateway import AccountAccess, InvalidKcpPathError
+from pm_copilot.account.apply import apply_navigation_node
+from pm_copilot.account.content import NavigationNode
+from pm_copilot.account.gateway import (
+    AccountAccess,
+    GatewayAccessDeniedError,
+    GatewayQueryError,
+    InvalidKcpPathError,
+)
 from pm_copilot.agent.catalog import MODEL_CATALOG
 from pm_copilot.agent.graph import (
+    AgentProposal,
     AgentSources,
     AgentThread,
     AgentToolCall,
     ConversationNotFoundError,
 )
 from pm_copilot.api.ask import API_FAILURE_DETAIL
-from pm_copilot.api.dependencies import CopilotAgentDep, SettingsDep
+from pm_copilot.api.dependencies import AccountGatewayDep, CopilotAgentDep, SettingsDep
 from pm_copilot.ask.models import AskRequest, TextDelta
 from pm_copilot.ask.service import AnswerUnavailableError
 from pm_copilot.config import ClaudeModel
 
 router = APIRouter(tags=["agent"])
+logger = logging.getLogger(__name__)
 
 BEARER_PREFIX = "Bearer "
 
@@ -138,6 +148,14 @@ async def agent_ask_stream(
                     )
                 case AgentToolCall(name=name, args=args):
                     yield ServerSentEvent(event="tool_call", data={"name": name, "input": args})
+                case AgentProposal(node=node, content_configuration=content_configuration):
+                    yield ServerSentEvent(
+                        event="proposal",
+                        data={
+                            "node": node.model_dump(mode="json"),
+                            "content_configuration": content_configuration,
+                        },
+                    )
                 case TextDelta(text=text):
                     yield ServerSentEvent(event="delta", data={"text": text})
     except (ConversationNotFoundError, AnswerUnavailableError) as error:
@@ -147,3 +165,63 @@ async def agent_ask_stream(
         yield ServerSentEvent(event="error", data={"detail": API_FAILURE_DETAIL})
         return
     yield ServerSentEvent(event="done", data={})
+
+
+class ApplyNavigationNodeRequest(BaseModel):
+    thread_id: UUID | None = None
+    node: NavigationNode
+
+
+class ConditionResponse(BaseModel):
+    type: str
+    status: str
+    reason: str | None = None
+    message: str | None = None
+
+
+class AppliedContentConfigurationResponse(BaseModel):
+    name: str
+    ready: bool
+    conditions: list[ConditionResponse]
+
+
+@router.post(
+    "/agent/content-configurations",
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"description": "The gateway rejected the change"},
+        status.HTTP_401_UNAUTHORIZED: {"description": "No portal token and account"},
+        status.HTTP_403_FORBIDDEN: {"description": "The user may not change the account"},
+    },
+)
+async def apply_content_configuration(
+    request: ApplyNavigationNodeRequest,
+    account: AccountAccessDep,
+    gateway: AccountGatewayDep,
+    agent: CopilotAgentDep,
+) -> AppliedContentConfigurationResponse:
+    if account is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Open the copilot in the portal")
+    try:
+        applied = await apply_navigation_node(gateway, account, request.node)
+    except GatewayAccessDeniedError as error:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
+    except GatewayQueryError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    if request.thread_id is not None:
+        state = "is Ready" if applied.ready else "is not Ready yet"
+        try:
+            await agent.record_action(
+                request.thread_id,
+                f"The user applied ContentConfiguration {applied.summary.name} in "
+                f"{account.kcp_path}; it {state}.",
+            )
+        except ConversationNotFoundError:
+            logger.warning("Applied %s for an unknown conversation", applied.summary.name)
+    return AppliedContentConfigurationResponse(
+        name=applied.summary.name,
+        ready=applied.ready,
+        conditions=[
+            ConditionResponse.model_validate(condition, from_attributes=True)
+            for condition in applied.summary.conditions
+        ],
+    )

@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 import httpx2
 import pytest
@@ -14,6 +15,7 @@ from pm_copilot.account.gateway import (
     GatewayQueryError,
     InvalidKcpPathError,
     format_content_configurations,
+    input_type_name,
 )
 
 pytestmark = pytest.mark.anyio
@@ -127,3 +129,80 @@ def test_formats_the_content_configurations_for_the_model() -> None:
     assert format_content_configurations("root:orgs:sub:a1", []) == (
         "The workspace root:orgs:sub:a1 has no ContentConfigurations of its own."
     )
+
+
+TYPENAME = {"data": {"ui_platform_mesh_io": {"v1alpha1": {"__typename": "UiV1alpha1Query"}}}}
+
+
+def created(name: str, ready: str | None = None) -> dict[str, object]:
+    status = {"conditions": [{"type": "Ready", "status": ready}]} if ready else None
+    return {"metadata": {"name": name}, "status": status}
+
+
+@dataclass
+class ScriptedGateway:
+    responses: list[dict[str, Any]]
+    requests: list[dict[str, object]] = field(default_factory=list)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(json.loads(request.content))
+        return httpx2.Response(200, json=self.responses.pop(0))
+
+    def gateway(self) -> AccountGateway:
+        return AccountGateway(
+            httpx2.AsyncClient(transport=httpx2.MockTransport(self)), URL_TEMPLATE
+        )
+
+
+def test_derives_the_input_type_from_the_version_type() -> None:
+    assert input_type_name("UiPlatformMeshIoV1alpha1Query", "ContentConfiguration") == (
+        "UiPlatformMeshIoV1alpha1ContentConfiguration_Input"
+    )
+    with pytest.raises(GatewayQueryError):
+        input_type_name("Unexpected", "ContentConfiguration")
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+async def test_creates_a_content_configuration_with_the_gateway_input_type(dry_run: bool) -> None:
+    scripted = ScriptedGateway(
+        [
+            TYPENAME,
+            {
+                "data": {
+                    "ui_platform_mesh_io": {
+                        "v1alpha1": {"createContentConfiguration": created("copilot-docs")}
+                    }
+                }
+            },
+        ]
+    )
+    content_configuration = {"kind": "ContentConfiguration", "metadata": {"name": "copilot-docs"}}
+
+    summary = await scripted.gateway().create_content_configuration(
+        ACCESS, content_configuration, dry_run=dry_run
+    )
+
+    assert summary == ContentConfigurationSummary("copilot-docs", [])
+    typename_request, mutation = scripted.requests
+    assert "__typename" in str(typename_request["query"])
+    assert "$object: UiV1alpha1ContentConfiguration_Input!" in str(mutation["query"])
+    assert mutation["variables"] == {"object": content_configuration, "dryRun": dry_run}
+
+
+async def test_reads_one_content_configuration_by_name() -> None:
+    scripted = ScriptedGateway(
+        [
+            {
+                "data": {
+                    "ui_platform_mesh_io": {
+                        "v1alpha1": {"ContentConfiguration": created("copilot-docs", "True")}
+                    }
+                }
+            }
+        ]
+    )
+
+    summary = await scripted.gateway().get_content_configuration(ACCESS, "copilot-docs")
+
+    assert summary.ready
+    assert scripted.requests[0]["variables"] == {"name": "copilot-docs"}

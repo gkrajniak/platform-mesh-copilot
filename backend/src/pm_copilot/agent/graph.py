@@ -31,6 +31,11 @@ from langchain_core.tools import BaseTool
 from langfuse import Langfuse, LangfuseAgent, propagate_attributes
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from pm_copilot.account.content import (
+    NavigationNode,
+    build_content_configuration,
+    content_configuration_name,
+)
 from pm_copilot.account.gateway import (
     AccountAccess,
     AccountGateway,
@@ -71,6 +76,8 @@ NO_ACCOUNT = (
     "signed out. Ask the user to open the AI Assistant on an account page of the portal."
 )
 GATEWAY_ERRORS = (GatewayQueryError, httpx2.HTTPError)
+PROPOSE_NAVIGATION_NODE_TOOL_NAME = "propose_navigation_node"
+ACTION_PREFIX = "[Action taken in the portal, not a question]"
 SUMMARY_SOURCE = "summarization"
 SUMMARY_PROMPT = (
     "You are summarizing the earlier part of a conversation between a developer and the "
@@ -116,7 +123,13 @@ class AgentSources:
     documents: list[Document]
 
 
-type AgentEvent = AgentThread | AgentSources | AgentToolCall | TextDelta
+@dataclass(frozen=True)
+class AgentProposal:
+    node: NavigationNode
+    content_configuration: dict[str, Any]
+
+
+type AgentEvent = AgentThread | AgentSources | AgentToolCall | AgentProposal | TextDelta
 
 
 @dataclass(frozen=True)
@@ -264,7 +277,62 @@ def build_tools(
             raise ToolException(f"Reading the account failed: {error}") from error
         return format_content_configurations(access.kcp_path, items)
 
-    tools: list[BaseTool] = [search_docs, get_readme, get_document, list_account_content]
+    @tool(
+        PROPOSE_NAVIGATION_NODE_TOOL_NAME,
+        description=(
+            "Propose a new node in the side navigation of the Platform Mesh account the user "
+            "has open in the portal: a ContentConfiguration that shows the URL in the portal. "
+            "It checks the change with a dry run as the user and shows the user an approval "
+            "card; nothing is created until the user clicks Apply there. Use it only when the "
+            "user asks to add such a node, and tell them to review and apply the card."
+        ),
+        args_schema=NavigationNode,
+    )
+    async def propose_navigation_node(
+        label: str,
+        path_segment: str,
+        url: str,
+        runtime: ToolRuntime[AgentContext],
+        icon: str | None = None,
+        order: int = 900,
+    ) -> str:
+        access = runtime.context.account
+        if access is None or account_gateway is None:
+            raise ToolException(NO_ACCOUNT)
+        node = NavigationNode.model_validate(
+            {
+                "label": label,
+                "path_segment": path_segment,
+                "url": url,
+                "icon": icon,
+                "order": order,
+            }
+        )
+        content_configuration = build_content_configuration(node)
+        try:
+            await account_gateway.create_content_configuration(
+                access, content_configuration, dry_run=True
+            )
+        except GatewayAccessDeniedError as error:
+            raise ToolException(
+                "The user's portal session has expired; ask them to reload the portal"
+            ) from error
+        except GATEWAY_ERRORS as error:
+            raise ToolException(f"The dry run failed, nothing was created: {error}") from error
+        runtime.stream_writer(AgentProposal(node, content_configuration))
+        return (
+            f"The dry run of ContentConfiguration {content_configuration_name(node)} in "
+            f"{access.kcp_path} passed. The user now sees an approval card; it is created only "
+            "when they click Apply."
+        )
+
+    tools: list[BaseTool] = [
+        search_docs,
+        get_readme,
+        get_document,
+        list_account_content,
+        propose_navigation_node,
+    ]
     for copilot_tool in tools:
         copilot_tool.handle_tool_error = True
     return tools
@@ -430,8 +498,12 @@ class CopilotAgent:
                 {"messages": [prompt]},
                 self._traced(config),
                 context=context,
-                stream_mode=["messages", "updates"],
+                stream_mode=["messages", "updates", "custom"],
             ):
+                if mode == "custom":
+                    if isinstance(chunk, AgentProposal):
+                        yield chunk
+                    continue
                 if mode == "messages":
                     if text := streamed_text(chunk):
                         streamed.append(text)
@@ -453,6 +525,14 @@ class CopilotAgent:
         except Exception:
             await self._forget(prompt, config)
             raise
+
+    async def record_action(self, thread_id: UUID, outcome: str) -> None:
+        config = thread_config(thread_id)
+        if await self._checkpointer.aget_tuple(config) is None:
+            raise ConversationNotFoundError(thread_id)
+        await self._graph.aupdate_state(
+            config, {"messages": [HumanMessage(f"{ACTION_PREFIX} {outcome}", id=str(uuid4()))]}
+        )
 
     async def _open_thread(self, thread_id: UUID | None) -> UUID:
         if thread_id is None:

@@ -22,6 +22,7 @@ from pm_copilot.account.gateway import AccountAccess, AccountGateway
 from pm_copilot.agent.checkpoints import postgres_checkpoints
 from pm_copilot.agent.graph import (
     AgentEvent,
+    AgentProposal,
     AgentSources,
     AgentThread,
     AgentToolCall,
@@ -963,3 +964,117 @@ async def test_agent_keeps_the_token_out_of_the_conversation_and_the_traces(
     assert "list_account_content" in {span.name for span in spans}
     traced = [str(span.attributes) for span in spans]
     assert not [attributes for attributes in traced if TOKEN in attributes]
+
+
+VERSION_TYPENAME = {
+    "data": {"ui_platform_mesh_io": {"v1alpha1": {"__typename": "UiV1alpha1Query"}}}
+}
+DRY_RUN_CREATED = {
+    "data": {
+        "ui_platform_mesh_io": {
+            "v1alpha1": {
+                "createContentConfiguration": {"metadata": {"name": "copilot-docs"}, "status": None}
+            }
+        }
+    }
+}
+DOCS_NODE = {"label": "Docs", "path_segment": "docs", "url": "https://example.com/docs"}
+
+
+@dataclass
+class ScriptedGateway:
+    responses: list[httpx2.Response]
+    bodies: list[dict[str, Any]] = field(default_factory=list)
+
+    def transport(self) -> httpx2.MockTransport:
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            self.bodies.append(json.loads(request.content))
+            return self.responses.pop(0)
+
+        return httpx2.MockTransport(handle)
+
+
+def propose_docs_then(answer: str) -> FakeToolCallingModel:
+    return FakeToolCallingModel(
+        responses=[tool_call("propose_navigation_node", DOCS_NODE), AIMessage(content=answer)]
+    )
+
+
+async def test_agent_proposes_a_node_after_a_dry_run_and_streams_the_proposal() -> None:
+    gateway = ScriptedGateway(
+        [httpx2.Response(200, json=VERSION_TYPENAME), httpx2.Response(200, json=DRY_RUN_CREATED)]
+    )
+    model = propose_docs_then("Review the card and click Apply.")
+    copilot = agent(model, FakeSearch(), gateway=gateway.transport())
+
+    events = [event async for event in copilot.stream("Add a Docs node", account=ACCOUNT)]
+
+    [proposal] = [event for event in events if isinstance(event, AgentProposal)]
+    assert proposal.node.path_segment == "docs"
+    assert proposal.content_configuration["metadata"]["name"] == "copilot-docs"
+    assert gateway.bodies[1]["variables"]["dryRun"] is True
+    assert gateway.bodies[1]["variables"]["object"] == proposal.content_configuration
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "created only when they click Apply" in str(tool_result.content)
+
+
+async def test_agent_reports_a_failed_dry_run_and_proposes_nothing() -> None:
+    gateway = ScriptedGateway(
+        [
+            httpx2.Response(200, json=VERSION_TYPENAME),
+            httpx2.Response(200, json={"data": None, "errors": [{"message": "forbidden"}]}),
+        ]
+    )
+    model = propose_docs_then("You may not change this account.")
+    copilot = agent(model, FakeSearch(), gateway=gateway.transport())
+
+    events = [event async for event in copilot.stream("Add a Docs node", account=ACCOUNT)]
+
+    assert not [event for event in events if isinstance(event, AgentProposal)]
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "The dry run failed, nothing was created: forbidden" in str(tool_result.content)
+
+
+async def test_agent_proposes_nothing_without_an_open_account() -> None:
+    model = propose_docs_then("Open the assistant on an account page.")
+
+    events = [event async for event in agent(model, FakeSearch()).stream("Add a Docs node")]
+
+    assert not [event for event in events if isinstance(event, AgentProposal)]
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "No Platform Mesh account is open" in str(tool_result.content)
+
+
+async def test_agent_rejects_an_invalid_node_before_the_gateway() -> None:
+    model = FakeToolCallingModel(
+        responses=[
+            tool_call("propose_navigation_node", {**DOCS_NODE, "url": "javascript:alert(1)"}),
+            AIMessage(content="That URL is not allowed."),
+        ]
+    )
+
+    await agent(model, FakeSearch()).ask("Add a node", account=ACCOUNT)
+
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert tool_result.status == "error"
+
+
+async def test_agent_records_an_applied_action_in_the_conversation() -> None:
+    model = FakeToolCallingModel(
+        responses=[AIMessage(content="Proposed."), AIMessage(content="Done.")]
+    )
+    copilot = agent(model, FakeSearch())
+    first = await copilot.ask("Add a Docs node")
+
+    await copilot.record_action(first.thread_id, "The user applied copilot-docs; it is Ready.")
+    await copilot.ask("Is it there now?", first.thread_id)
+
+    texts = [str(message.content) for message in model.calls[1]]
+    assert any("The user applied copilot-docs; it is Ready." in text for text in texts)
+
+
+async def test_agent_records_no_action_for_an_unknown_conversation() -> None:
+    with pytest.raises(ConversationNotFoundError):
+        await agent(FakeToolCallingModel(responses=[]), FakeSearch()).record_action(
+            uuid4(), "The user applied copilot-docs."
+        )

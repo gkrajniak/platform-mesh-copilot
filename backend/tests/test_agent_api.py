@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from uuid import UUID
@@ -8,11 +9,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from pm_copilot.account.gateway import AccountAccess
+from pm_copilot.account.content import NavigationNode, build_content_configuration
+from pm_copilot.account.gateway import AccountAccess, AccountGateway
 from pm_copilot.agent.catalog import MODEL_CATALOG
 from pm_copilot.agent.graph import (
     AgentAnswer,
     AgentEvent,
+    AgentProposal,
     AgentSources,
     AgentThread,
     AgentToolCall,
@@ -20,7 +23,7 @@ from pm_copilot.agent.graph import (
     CopilotAgent,
 )
 from pm_copilot.agent.retriever import to_document
-from pm_copilot.api.dependencies import get_copilot_agent
+from pm_copilot.api.dependencies import get_account_gateway, get_copilot_agent
 from pm_copilot.ask.models import TextDelta
 from pm_copilot.ask.service import AnswerUnavailableError
 from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, Settings, get_settings
@@ -52,6 +55,13 @@ class FakeAgent:
     questions: list[tuple[str, UUID | None]] = field(default_factory=list)
     models: list[ClaudeModel | None] = field(default_factory=list)
     accounts: list[AccountAccess | None] = field(default_factory=list)
+    proposal: AgentProposal | None = None
+    actions: list[tuple[UUID, str]] = field(default_factory=list)
+
+    async def record_action(self, thread_id: UUID, outcome: str) -> None:
+        if thread_id != THREAD_ID:
+            raise ConversationNotFoundError(thread_id)
+        self.actions.append((thread_id, outcome))
 
     async def ask(
         self,
@@ -82,6 +92,8 @@ class FakeAgent:
             raise self.error
         yield AgentSources([to_document(BUILD)])
         yield AgentToolCall("search_docs", {"query": "build openmfp portal-server-lib"})
+        if self.proposal is not None:
+            yield self.proposal
         yield TextDelta("Run ")
         yield TextDelta("`npm run build`.")
 
@@ -405,3 +417,145 @@ def test_agent_rejects_an_authorization_that_is_not_a_bearer_token(
 
     assert response.status_code == 401
     assert fake_agent.accounts == []
+
+
+DOCS = NavigationNode.model_validate(
+    {"label": "Docs", "path_segment": "docs", "url": "https://example.com/docs"}
+)
+DOCS_REQUEST = {"label": "Docs", "path_segment": "docs", "url": "https://example.com/docs"}
+
+
+def gateway_data(field_name: str, ready: str) -> dict[str, object]:
+    return {
+        "data": {
+            "ui_platform_mesh_io": {
+                "v1alpha1": {
+                    field_name: {
+                        "metadata": {"name": "copilot-docs"},
+                        "status": {"conditions": [{"type": "Ready", "status": ready}]},
+                    }
+                }
+            }
+        }
+    }
+
+
+@dataclass
+class ScriptedGateway:
+    responses: list[httpx2.Response]
+    requests: list[httpx2.Request] = field(default_factory=list)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        return self.responses.pop(0)
+
+
+def use_gateway(app: FastAPI, *responses: httpx2.Response) -> ScriptedGateway:
+    scripted = ScriptedGateway(list(responses))
+    gateway = AccountGateway(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(scripted)),
+        "https://pm.example/gateway/api/clusters/{kcp_path}/graphql",
+    )
+    app.dependency_overrides[get_account_gateway] = lambda: gateway
+    return scripted
+
+
+TYPENAME = httpx2.Response(
+    200, json={"data": {"ui_platform_mesh_io": {"v1alpha1": {"__typename": "UiV1alpha1Query"}}}}
+)
+
+
+def test_agent_ask_stream_sends_the_proposal_for_the_approval_card(
+    client: TestClient, fake_agent: FakeAgent
+) -> None:
+    fake_agent.proposal = AgentProposal(DOCS, build_content_configuration(DOCS))
+
+    response = client.post("/agent/ask/stream", json={"question": "Add a Docs node"})
+
+    [proposal] = [data for event, data in parse_events(response.text) if event == "proposal"]
+    assert proposal["node"] == {**DOCS_REQUEST, "icon": None, "order": 900}
+    assert proposal["content_configuration"]["metadata"]["name"] == "copilot-docs"
+
+
+def test_apply_creates_the_node_waits_for_ready_and_records_it(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    gateway = use_gateway(
+        app,
+        TYPENAME,
+        httpx2.Response(200, json=gateway_data("createContentConfiguration", "True")),
+    )
+
+    response = client.post(
+        "/agent/content-configurations",
+        json={"thread_id": str(THREAD_ID), "node": DOCS_REQUEST},
+        headers=PORTAL_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "name": "copilot-docs",
+        "ready": True,
+        "conditions": [{"type": "Ready", "status": "True", "reason": None, "message": None}],
+    }
+    mutation = json.loads(gateway.requests[1].content)
+    assert mutation["variables"]["dryRun"] is False
+    assert mutation["variables"]["object"] == build_content_configuration(DOCS)
+    assert gateway.requests[1].headers["Authorization"] == "Bearer id-token"
+    assert fake_agent.actions == [
+        (
+            THREAD_ID,
+            "The user applied ContentConfiguration copilot-docs in root:orgs:sub:a1; it is Ready.",
+        )
+    ]
+
+
+def test_apply_needs_the_portal_token_and_account(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    gateway = use_gateway(app)
+
+    response = client.post("/agent/content-configurations", json={"node": DOCS_REQUEST})
+
+    assert response.status_code == 401
+    assert gateway.requests == []
+
+
+def test_apply_reports_a_user_who_may_not_change_the_account(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    use_gateway(app, httpx2.Response(403))
+
+    response = client.post(
+        "/agent/content-configurations", json={"node": DOCS_REQUEST}, headers=PORTAL_HEADERS
+    )
+
+    assert response.status_code == 403
+    assert fake_agent.actions == []
+
+
+def test_apply_reports_the_gateway_error(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    use_gateway(
+        app,
+        TYPENAME,
+        httpx2.Response(200, json={"data": None, "errors": [{"message": "already exists"}]}),
+    )
+
+    response = client.post(
+        "/agent/content-configurations", json={"node": DOCS_REQUEST}, headers=PORTAL_HEADERS
+    )
+
+    assert response.status_code == 400
+    assert "already exists" in response.json()["detail"]
+
+
+def test_apply_validates_the_node(client: TestClient, fake_agent: FakeAgent) -> None:
+    response = client.post(
+        "/agent/content-configurations",
+        json={"node": {**DOCS_REQUEST, "url": "javascript:alert(1)"}},
+        headers=PORTAL_HEADERS,
+    )
+
+    assert response.status_code == 422
