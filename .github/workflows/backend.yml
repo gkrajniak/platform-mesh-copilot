@@ -40,6 +40,9 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+    env:
+      PM_COPILOT_ANTHROPIC_MODEL: claude-opus-5-5
+      PM_COPILOT_EVAL_MODEL: claude-haiku-5-5
     steps:
       - uses: actions/checkout@v7
 
