@@ -25,7 +25,7 @@ from sqlalchemy import select
 from pm_copilot.agent.graph import CopilotAgent, create_chat_model, thread_config
 from pm_copilot.agent.retriever import DocumentChunkRetriever
 from pm_copilot.ask.service import AnswerUnavailableError, build_system_prompt
-from pm_copilot.config import PromptCacheTtl, Settings, get_settings
+from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, PromptCacheTtl, Settings, get_settings
 from pm_copilot.db.session import SessionFactory, database_sessions
 from pm_copilot.documents.chunking import heading_path
 from pm_copilot.documents.embeddings import create_embedder
@@ -499,6 +499,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--variant", default="baseline")
     parser.add_argument("--cases", type=lambda value: value.split(","), default=None)
     parser.add_argument("--reps", type=int, default=1)
+    parser.add_argument(
+        "--model",
+        choices=CLAUDE_MODELS,
+        default=None,
+        help="the model the agent answers with for this run (default PM_COPILOT_EVAL_MODEL)",
+    )
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--timeout-s", type=float, default=300.0)
     parser.add_argument("--max-cost-usd", type=float, default=None)
@@ -514,6 +520,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def eval_settings(settings: Settings, model: ClaudeModel | None) -> Settings:
+    return settings.model_copy(update={"anthropic_model": model or settings.eval_model})
+
+
 def ensure_state(flow_dir: Path) -> None:
     flow_dir.mkdir(parents=True, exist_ok=True)
     state = flow_dir / "_state.json"
@@ -526,7 +536,7 @@ def main(argv: list[str] | None = None) -> None:
     cases = select_cases(load_answer_cases(args.questions), args.cases)
     ensure_state(args.flow_dir)
     writer = RunWriter(args.flow_dir / args.variant)
-    settings = get_settings()
+    settings = eval_settings(get_settings(), args.model)
     budget = CostBudget(args.max_cost_usd, settings.prompt_cache_ttl)
     asyncio.run(
         evaluate(

@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     anthropic_base_url: str | None = None
     anthropic_auth_token: SecretStr | None = None
-    anthropic_model: ClaudeModel = "claude-haiku-5-5"
+    anthropic_model: ClaudeModel
+    eval_model: ClaudeModel
     anthropic_effort: Effort = "low"
     prompt_cache_ttl: PromptCacheTtl = "5m"
 

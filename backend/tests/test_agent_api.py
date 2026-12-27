@@ -239,7 +239,7 @@ def test_agent_models_lists_the_allowed_models_with_prices_and_the_default(
 
     assert response.status_code == 200
     assert response.json() == {
-        "default": "claude-haiku-5-5",
+        "default": "claude-opus-5-5",
         "models": [
             {
                 "id": "claude-haiku-5-5",

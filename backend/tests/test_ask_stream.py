@@ -107,7 +107,7 @@ def test_ask_stream_sends_question_with_configured_model(
     client.post("/ask/stream", json={"question": "What is portal-ui-lib?"})
 
     [call] = fake_messages.calls
-    assert call["model"] == "claude-haiku-5-5"
+    assert call["model"] == "claude-opus-5-5"
     assert call["max_tokens"] == 64_000
     assert call["output_config"] == {"effort": "low"}
     assert call["fallbacks"] == "default"

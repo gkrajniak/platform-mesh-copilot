@@ -860,7 +860,7 @@ async def test_agent_sends_the_requested_model_to_claude_and_still_caches(
     await copilot.ask("Which Node.js version?")
     await copilot.ask("Which Node.js version?", model="claude-fable-5-2")
 
-    assert [body["model"] for body in requests] == ["claude-haiku-5-5", "claude-fable-5-2"]
+    assert [body["model"] for body in requests] == ["claude-opus-5-5", "claude-fable-5-2"]
     assert requests[1]["cache_control"] == {"type": "ephemeral", "ttl": "5m"}
 
 

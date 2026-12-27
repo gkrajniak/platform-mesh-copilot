@@ -88,7 +88,7 @@ def test_ask_sends_question_with_configured_model_and_structured_output(
     client.post("/ask", json={"question": "How do I start a portal?"})
 
     [call] = fake_messages.calls
-    assert call["model"] == "claude-haiku-5-5"
+    assert call["model"] == "claude-opus-5-5"
     assert call["output_format"] is Answer
     assert call["output_config"] == {"effort": "low"}
     assert call["fallbacks"] == "default"
@@ -337,7 +337,7 @@ def test_ask_counts_the_question_with_system_prompt_and_tools(
     client.post("/ask", json={"question": "How do I configure it?", "history": [FIRST_EXCHANGE]})
 
     prompt_call, exchange_call = fake_messages.count_calls
-    assert prompt_call["model"] == "claude-haiku-5-5"
+    assert prompt_call["model"] == "claude-opus-5-5"
     assert "openmfp/portal-ui-lib (ui)" in system_text(prompt_call)
     assert [tool["name"] for tool in prompt_call["tools"]] == [
         "get_readme",

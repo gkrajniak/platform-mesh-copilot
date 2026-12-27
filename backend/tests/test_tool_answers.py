@@ -14,6 +14,8 @@ from pm_copilot.tool_answers import (
     create_client,
 )
 
+MODELS: dict[str, Any] = {"anthropic_model": "claude-opus-5-5", "eval_model": "claude-haiku-5-5"}
+
 
 class Verdict(BaseModel):
     passed: bool
@@ -68,7 +70,7 @@ def test_client_without_proxy_uses_the_copilot_key_and_the_anthropic_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://localhost:6655")
-    settings = Settings(_env_file=None, anthropic_api_key=SecretStr("sk-test"))
+    settings = Settings(_env_file=None, **MODELS, anthropic_api_key=SecretStr("sk-test"))
 
     client = create_client(settings, proxy=False)
 
@@ -78,14 +80,14 @@ def test_client_without_proxy_uses_the_copilot_key_and_the_anthropic_api(
 
 def test_client_without_proxy_needs_the_copilot_key() -> None:
     with pytest.raises(SystemExit, match="or use --proxy"):
-        create_client(Settings(_env_file=None, anthropic_api_key=None), proxy=False)
+        create_client(Settings(_env_file=None, **MODELS, anthropic_api_key=None), proxy=False)
 
 
 def test_proxy_client_uses_the_session_url_and_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://localhost:6655")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "proxy-token")
 
-    client = create_client(Settings(_env_file=None, anthropic_api_key=None), proxy=True)
+    client = create_client(Settings(_env_file=None, **MODELS, anthropic_api_key=None), proxy=True)
 
     assert str(client.base_url).rstrip("/") == "http://localhost:6655"
     assert client.auth_token == "proxy-token"
@@ -96,4 +98,4 @@ def test_proxy_client_needs_the_session_variables(monkeypatch: pytest.MonkeyPatc
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
 
     with pytest.raises(SystemExit, match="--proxy needs"):
-        create_client(Settings(_env_file=None, anthropic_api_key=None), proxy=True)
+        create_client(Settings(_env_file=None, **MODELS, anthropic_api_key=None), proxy=True)
