@@ -308,7 +308,7 @@ function App({ embedded = false }: AppProps) {
               disabled={!question.trim() || streaming}
               className={`rounded-lg bg-slate-900 font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-400 ${buttonSize}`}
             >
-              Ask
+              Send
             </button>
           </div>
         </form>

@@ -9,7 +9,7 @@ describe('App', () => {
     expect(html).toContain('Platform Mesh Copilot')
     expect(html).toContain('<header')
     expect(html).toContain('rows="3"')
-    expect(html).not.toContain('text-sm">Ask</button>')
+    expect(html).not.toContain('text-sm">Send</button>')
   })
 
   it('leaves out the title and uses a smaller input when embedded', () => {
@@ -18,7 +18,7 @@ describe('App', () => {
     expect(html).not.toContain('Platform Mesh Copilot')
     expect(html).toContain('rows="2"')
     expect(html).toContain('Try one of these')
-    expect(html).toContain('px-3 py-2 text-sm">Ask</button>')
+    expect(html).toContain('px-3 py-2 text-sm">Send</button>')
   })
 
   it('shows the text size buttons only when embedded', () => {
