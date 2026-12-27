@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from langfuse import Langfuse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pm_copilot.account.gateway import AccountGateway
 from pm_copilot.agent.graph import CopilotAgent
 from pm_copilot.ask.service import AskService
 from pm_copilot.ask.tools import ToolExecutor
@@ -35,6 +36,10 @@ def get_langfuse(request: Request) -> Langfuse:
 
 def get_copilot_agent(request: Request) -> CopilotAgent:
     return cast(CopilotAgent, request.app.state.copilot_agent)
+
+
+def get_account_gateway(request: Request) -> AccountGateway:
+    return cast(AccountGateway, request.app.state.account_gateway)
 
 
 def get_embedder(request: Request) -> Embedder:
@@ -85,3 +90,4 @@ def get_ask_service(
 
 
 AskServiceDep = Annotated[AskService, Depends(get_ask_service)]
+AccountGatewayDep = Annotated[AccountGateway, Depends(get_account_gateway)]

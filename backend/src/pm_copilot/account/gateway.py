@@ -24,6 +24,44 @@ query {
 """
 
 
+CONDITION_FIELDS = "conditions { type status reason message }"
+VERSION_TYPENAME = "{ ui_platform_mesh_io { v1alpha1 { __typename } } }"
+QUERY_TYPE_SUFFIX = "Query"
+GET_CONTENT_CONFIGURATION = f"""
+query ($name: String!) {{
+  ui_platform_mesh_io {{
+    v1alpha1 {{
+      ContentConfiguration(name: $name) {{
+        metadata {{ name }}
+        status {{ {CONDITION_FIELDS} }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+def create_content_configuration_mutation(input_type: str) -> str:
+    return f"""
+mutation ($object: {input_type}!, $dryRun: Boolean) {{
+  ui_platform_mesh_io {{
+    v1alpha1 {{
+      createContentConfiguration(object: $object, dryRun: $dryRun) {{
+        metadata {{ name }}
+        status {{ {CONDITION_FIELDS} }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+def input_type_name(version_typename: str, kind: str) -> str:
+    if not version_typename.endswith(QUERY_TYPE_SUFFIX):
+        raise GatewayQueryError([f"Unexpected GraphQL type name {version_typename}"])
+    return f"{version_typename.removesuffix(QUERY_TYPE_SUFFIX)}{kind}_Input"
+
+
 class InvalidKcpPathError(ValueError):
     def __init__(self, kcp_path: str) -> None:
         super().__init__(f"'{kcp_path}' is not the workspace path of an organization or account")
@@ -65,6 +103,14 @@ class ContentConfigurationSummary:
     name: str
     conditions: list[Condition]
 
+    def condition(self, condition_type: str) -> Condition | None:
+        return next((c for c in self.conditions if c.type == condition_type), None)
+
+    @property
+    def ready(self) -> bool:
+        ready = self.condition("Ready")
+        return ready is not None and ready.status == "True"
+
 
 class AccountGateway:
     def __init__(self, http: httpx2.AsyncClient, url_template: str) -> None:
@@ -83,10 +129,35 @@ class AccountGateway:
         items = data["ui_platform_mesh_io"]["v1alpha1"]["ContentConfigurations"]["items"]
         return [content_configuration_summary(item) for item in items]
 
-    async def _query(self, access: AccountAccess, query: str) -> dict[str, Any]:
+    async def create_content_configuration(
+        self, access: AccountAccess, content_configuration: dict[str, Any], *, dry_run: bool
+    ) -> ContentConfigurationSummary:
+        typename = await self._query(access, VERSION_TYPENAME)
+        input_type = input_type_name(
+            typename["ui_platform_mesh_io"]["v1alpha1"]["__typename"],
+            content_configuration["kind"],
+        )
+        data = await self._query(
+            access,
+            create_content_configuration_mutation(input_type),
+            {"object": content_configuration, "dryRun": dry_run},
+        )
+        created = data["ui_platform_mesh_io"]["v1alpha1"]["createContentConfiguration"]
+        return content_configuration_summary(created)
+
+    async def get_content_configuration(
+        self, access: AccountAccess, name: str
+    ) -> ContentConfigurationSummary:
+        data = await self._query(access, GET_CONTENT_CONFIGURATION, {"name": name})
+        item = data["ui_platform_mesh_io"]["v1alpha1"]["ContentConfiguration"]
+        return content_configuration_summary(item)
+
+    async def _query(
+        self, access: AccountAccess, query: str, variables: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         response = await self._http.post(
             self.url(access.kcp_path),
-            json={"query": query},
+            json={"query": query, "variables": variables or {}},
             headers={"Authorization": f"Bearer {access.token.get_secret_value()}"},
         )
         if response.status_code in (httpx2.codes.UNAUTHORIZED, httpx2.codes.FORBIDDEN):
