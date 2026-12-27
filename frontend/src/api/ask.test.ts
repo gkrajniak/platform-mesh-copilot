@@ -46,8 +46,18 @@ describe('toAskEvent', () => {
       }),
     ).toEqual({
       type: 'proposal',
-      proposal: { node, contentConfiguration: { metadata: { name: 'copilot-docs' } } },
+      proposal: { node, contentConfiguration: { metadata: { name: 'copilot-docs' } }, operation: 'create' },
     })
+  })
+
+  it('keeps the update operation of a proposal', () => {
+    const node = { label: 'Docs', path_segment: 'docs', url: 'https://example.com/', icon: null, order: 900 }
+    const event = toAskEvent({
+      event: 'proposal',
+      data: JSON.stringify({ node, content_configuration: {}, operation: 'update' }),
+    })
+
+    expect(event).toMatchObject({ type: 'proposal', proposal: { operation: 'update' } })
   })
 
   it('ignores unknown events', () => {

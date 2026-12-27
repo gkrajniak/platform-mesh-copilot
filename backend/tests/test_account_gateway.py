@@ -4,8 +4,9 @@ from typing import Any
 
 import httpx2
 import pytest
-from pydantic import SecretStr
+from pydantic import AnyHttpUrl, SecretStr
 
+from pm_copilot.account.content import NavigationNode, build_content_configuration
 from pm_copilot.account.gateway import (
     AccountAccess,
     AccountGateway,
@@ -206,3 +207,83 @@ async def test_reads_one_content_configuration_by_name() -> None:
 
     assert summary.ready
     assert scripted.requests[0]["variables"] == {"name": "copilot-docs"}
+
+
+async def test_updates_a_content_configuration_by_name() -> None:
+    scripted = ScriptedGateway(
+        [
+            TYPENAME,
+            {
+                "data": {
+                    "ui_platform_mesh_io": {
+                        "v1alpha1": {"updateContentConfiguration": created("copilot-docs")}
+                    }
+                }
+            },
+        ]
+    )
+    content_configuration = {"kind": "ContentConfiguration", "metadata": {"name": "copilot-docs"}}
+
+    await scripted.gateway().update_content_configuration(
+        ACCESS, content_configuration, dry_run=True
+    )
+
+    mutation = scripted.requests[1]
+    assert "updateContentConfiguration(name: $name" in str(mutation["query"])
+    assert mutation["variables"] == {
+        "name": "copilot-docs",
+        "object": content_configuration,
+        "dryRun": True,
+    }
+
+
+async def test_finds_a_content_configuration_with_its_labels_content_and_generation() -> None:
+    item = {
+        "metadata": {
+            "name": "copilot-docs",
+            "labels": {"app.kubernetes.io/managed-by": "pm-copilot"},
+            "generation": 2,
+        },
+        "spec": {"inlineConfiguration": {"content": "{}"}},
+        "status": {"conditions": [{"type": "Ready", "status": "True", "observedGeneration": 1}]},
+    }
+    scripted = ScriptedGateway([listed(item)])
+
+    found = await scripted.gateway().find_content_configuration(ACCESS, "copilot-docs")
+
+    assert found is not None
+    assert found.labels == {"app.kubernetes.io/managed-by": "pm-copilot"}
+    assert found.content == "{}"
+    assert found.generation == 2
+    assert not found.ready
+
+
+async def test_finds_nothing_for_an_unknown_name() -> None:
+    scripted = ScriptedGateway([listed()])
+
+    assert await scripted.gateway().find_content_configuration(ACCESS, "copilot-docs") is None
+
+
+def test_lists_the_fields_of_the_copilots_own_nodes_for_the_model() -> None:
+    node = NavigationNode(
+        label="Reports", path_segment="reports", url=AnyHttpUrl("https://example.com/")
+    )
+    content = build_content_configuration(node)["spec"]["inlineConfiguration"]["content"]
+    items = [
+        ContentConfigurationSummary(
+            "copilot-reports",
+            [Condition("Ready", "True")],
+            labels={"app.kubernetes.io/managed-by": "pm-copilot"},
+            content=content,
+        ),
+        ContentConfigurationSummary("httpbin", [], content=content),
+    ]
+
+    text = format_content_configurations("root:orgs:sub:a1", items)
+
+    assert text.splitlines()[2] == (
+        '  created by the copilot, so it may update it: node {"label":"Reports",'
+        '"path_segment":"reports","url":"https://example.com/","icon":null,"order":900,'
+        '"loading_indicator":null}'
+    )
+    assert text.splitlines()[3] == "- httpbin: no conditions yet"

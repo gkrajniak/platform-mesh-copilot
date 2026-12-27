@@ -1,3 +1,4 @@
+import type { ProposalOperation } from './api/content-configurations'
 import { canApply, contentConfigurationName, type ProposalState } from './proposal'
 
 interface ApprovalCardProps {
@@ -6,18 +7,43 @@ interface ApprovalCardProps {
   onCancel: () => void
 }
 
-const STATUS_TEXT: Record<ProposalState['status'], string | null> = {
-  pending: null,
-  applying: 'Creating it and waiting until it is Ready…',
-  applied: 'Created and Ready. The portal navigation was refreshed.',
-  'not-ready': 'Created, but not Ready after 30 seconds. Ask the copilot about it later.',
-  cancelled: 'Cancelled. Nothing was created.',
-  failed: null,
+const STATUS_TEXT: Record<ProposalOperation, Record<ProposalState['status'], string | null>> = {
+  create: {
+    pending: null,
+    applying: 'Creating it and waiting until it is Ready…',
+    applied: 'Created and Ready. The portal navigation was refreshed.',
+    'not-ready': 'Created, but not Ready after 30 seconds. Ask the copilot about it later.',
+    cancelled: 'Cancelled. Nothing was created.',
+    failed: null,
+  },
+  update: {
+    pending: null,
+    applying: 'Updating it and waiting until it is Ready…',
+    applied: 'Updated and Ready. The portal navigation was refreshed.',
+    'not-ready': 'Updated, but not Ready after 30 seconds. Ask the copilot about it later.',
+    cancelled: 'Cancelled. Nothing was changed.',
+    failed: null,
+  },
+}
+
+const TITLE: Record<ProposalOperation, string> = {
+  create: 'Add the navigation node',
+  update: 'Update the navigation node',
+}
+
+function loadingIndicatorText(loadingIndicator: boolean | null | undefined): string {
+  if (loadingIndicator === false) {
+    return 'Luigi’s loading indicator is turned off for this node.'
+  }
+  if (loadingIndicator === true) {
+    return 'Luigi’s loading indicator is turned on for this node.'
+  }
+  return 'Luigi’s loading indicator keeps its default: it stays over a page that doesn’t use Luigi Client. Ask the copilot to turn it off for such a page.'
 }
 
 export function ApprovalCard({ proposal, onApply, onCancel }: ApprovalCardProps) {
-  const { node, status, detail } = proposal
-  const statusText = STATUS_TEXT[status]
+  const { node, status, detail, operation } = proposal
+  const statusText = STATUS_TEXT[operation][status]
 
   return (
     <section
@@ -25,15 +51,19 @@ export function ApprovalCard({ proposal, onApply, onCancel }: ApprovalCardProps)
       className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900"
     >
       <div className="flex flex-col gap-1">
-        <h3 className="font-semibold">Add the navigation node “{node.label}”</h3>
+        <h3 className="font-semibold">
+          {TITLE[operation]} “{node.label}”
+        </h3>
         <p className="text-sm text-slate-700">
           ContentConfiguration <code>{contentConfigurationName(proposal)}</code> opens{' '}
           <a href={node.url} target="_blank" rel="noreferrer" className="underline">
             {node.url}
           </a>
-          . The dry run passed; nothing is created until you apply it.
+          . The dry run passed; nothing changes until you apply it.
         </p>
       </div>
+
+      <p className="text-sm text-slate-700">{loadingIndicatorText(node.loading_indicator)}</p>
 
       <details className="rounded border border-amber-200 bg-white">
         <summary className="cursor-pointer p-2 text-sm text-slate-600 select-none">

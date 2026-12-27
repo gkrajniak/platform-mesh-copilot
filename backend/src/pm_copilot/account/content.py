@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import AnyHttpUrl, BaseModel, Field, StringConstraints
@@ -11,6 +12,7 @@ MANAGED_BY = "pm-copilot"
 NAME_PREFIX = "copilot-"
 CONTENT_CONFIGURATION_API_VERSION = "ui.platform-mesh.io/v1alpha1"
 CONTENT_CONFIGURATION_KIND = "ContentConfiguration"
+DEFAULT_ORDER = 900
 
 type PathSegment = Annotated[
     str,
@@ -30,7 +32,18 @@ class NavigationNode(BaseModel):
     icon: Icon | None = Field(
         default=None, description="SAP icon name without the 'sap-icon://' prefix, e.g. 'document'"
     )
-    order: int = Field(default=900, ge=0, le=10_000, description="Position; lower comes first")
+    order: int = Field(
+        default=DEFAULT_ORDER, ge=0, le=10_000, description="Position; lower comes first"
+    )
+    loading_indicator: bool | None = Field(
+        default=None,
+        description=(
+            "Whether Luigi shows its loading indicator over the page. Luigi hides it only when "
+            "the page uses Luigi Client, so a page without it (most external sites) stays "
+            "covered by the spinner unless this is false. Leave it out to keep Luigi's default "
+            "(shown); set it only when the user asks or agrees."
+        ),
+    )
 
 
 def content_configuration_name(node: NavigationNode) -> str:
@@ -47,6 +60,8 @@ def luigi_node(node: NavigationNode) -> dict[str, Any]:
     }
     if node.icon:
         luigi["icon"] = node.icon
+    if node.loading_indicator is not None:
+        luigi["loadingIndicator"] = {"enabled": node.loading_indicator}
     return luigi
 
 
@@ -69,3 +84,27 @@ def build_content_configuration(node: NavigationNode) -> dict[str, Any]:
             }
         },
     }
+
+
+def is_copilot_managed(labels: Mapping[str, str]) -> bool:
+    return labels.get(MANAGED_BY_LABEL) == MANAGED_BY
+
+
+def navigation_node_of(content: str | None) -> NavigationNode | None:
+    if not content:
+        return None
+    try:
+        nodes = json.loads(content)["luigiConfigFragment"]["data"]["nodes"]
+        luigi = nodes[0]
+        return NavigationNode.model_validate(
+            {
+                "label": luigi["label"],
+                "path_segment": luigi["pathSegment"],
+                "url": luigi["url"],
+                "icon": luigi.get("icon"),
+                "order": luigi.get("order", DEFAULT_ORDER),
+                "loading_indicator": (luigi.get("loadingIndicator") or {}).get("enabled"),
+            }
+        )
+    except ValueError, KeyError, IndexError, TypeError:
+        return None

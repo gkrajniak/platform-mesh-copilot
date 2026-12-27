@@ -465,6 +465,19 @@ TYPENAME = httpx2.Response(
 )
 
 
+def listed(*items: dict[str, object]) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        json={
+            "data": {
+                "ui_platform_mesh_io": {
+                    "v1alpha1": {"ContentConfigurations": {"items": list(items)}}
+                }
+            }
+        },
+    )
+
+
 def test_agent_ask_stream_sends_the_proposal_for_the_approval_card(
     client: TestClient, fake_agent: FakeAgent
 ) -> None:
@@ -473,7 +486,12 @@ def test_agent_ask_stream_sends_the_proposal_for_the_approval_card(
     response = client.post("/agent/ask/stream", json={"question": "Add a Docs node"})
 
     [proposal] = [data for event, data in parse_events(response.text) if event == "proposal"]
-    assert proposal["node"] == {**DOCS_REQUEST, "icon": None, "order": 900}
+    assert proposal["node"] == {
+        **DOCS_REQUEST,
+        "icon": None,
+        "order": 900,
+        "loading_indicator": None,
+    }
     assert proposal["content_configuration"]["metadata"]["name"] == "copilot-docs"
 
 
@@ -482,6 +500,7 @@ def test_apply_creates_the_node_waits_for_ready_and_records_it(
 ) -> None:
     gateway = use_gateway(
         app,
+        listed(),
         TYPENAME,
         httpx2.Response(200, json=gateway_data("createContentConfiguration", "True")),
     )
@@ -495,17 +514,18 @@ def test_apply_creates_the_node_waits_for_ready_and_records_it(
     assert response.status_code == 200
     assert response.json() == {
         "name": "copilot-docs",
+        "operation": "create",
         "ready": True,
         "conditions": [{"type": "Ready", "status": "True", "reason": None, "message": None}],
     }
-    mutation = json.loads(gateway.requests[1].content)
+    mutation = json.loads(gateway.requests[2].content)
     assert mutation["variables"]["dryRun"] is False
     assert mutation["variables"]["object"] == build_content_configuration(DOCS)
-    assert gateway.requests[1].headers["Authorization"] == "Bearer id-token"
+    assert gateway.requests[2].headers["Authorization"] == "Bearer id-token"
     assert fake_agent.actions == [
         (
             THREAD_ID,
-            "The user applied ContentConfiguration copilot-docs in root:orgs:sub:a1; it is Ready.",
+            "The user created ContentConfiguration copilot-docs in root:orgs:sub:a1; it is Ready.",
         )
     ]
 
@@ -539,6 +559,7 @@ def test_apply_reports_the_gateway_error(
 ) -> None:
     use_gateway(
         app,
+        listed(),
         TYPENAME,
         httpx2.Response(200, json={"data": None, "errors": [{"message": "already exists"}]}),
     )
@@ -559,3 +580,56 @@ def test_apply_validates_the_node(client: TestClient, fake_agent: FakeAgent) -> 
     )
 
     assert response.status_code == 422
+
+
+def test_apply_refuses_a_content_configuration_the_copilot_did_not_create(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    gateway = use_gateway(app, listed({"metadata": {"name": "copilot-docs", "labels": {}}}))
+
+    response = client.post(
+        "/agent/content-configurations", json={"node": DOCS_REQUEST}, headers=PORTAL_HEADERS
+    )
+
+    assert response.status_code == 409
+    assert len(gateway.requests) == 1
+
+
+def test_apply_updates_a_node_the_copilot_created(
+    app: FastAPI, client: TestClient, fake_agent: FakeAgent
+) -> None:
+    gateway = use_gateway(
+        app,
+        listed(
+            {
+                "metadata": {
+                    "name": "copilot-docs",
+                    "labels": {"app.kubernetes.io/managed-by": "pm-copilot"},
+                }
+            }
+        ),
+        TYPENAME,
+        httpx2.Response(200, json=gateway_data("updateContentConfiguration", "True")),
+    )
+
+    response = client.post(
+        "/agent/content-configurations",
+        json={"thread_id": str(THREAD_ID), "node": DOCS_REQUEST},
+        headers=PORTAL_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["operation"] == "update"
+    assert "updateContentConfiguration" in json.loads(gateway.requests[2].content)["query"]
+    assert fake_agent.actions[0][1].startswith("The user updated ContentConfiguration")
+
+
+def test_agent_ask_stream_names_the_operation_of_the_proposal(
+    client: TestClient, fake_agent: FakeAgent
+) -> None:
+    fake_agent.proposal = AgentProposal(DOCS, build_content_configuration(DOCS), "update")
+
+    response = client.post("/agent/ask/stream", json={"question": "Fix the Docs node"})
+
+    [proposal] = [data for event, data in parse_events(response.text) if event == "proposal"]
+    assert proposal["operation"] == "update"

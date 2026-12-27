@@ -59,6 +59,7 @@ describe('ConversationTurn', () => {
         proposal: pendingProposal({
           node: { label: 'Docs', path_segment: 'docs', url: 'https://example.com/', icon: null, order: 900 },
           contentConfiguration: { metadata: { name: 'copilot-docs' } },
+          operation: 'create',
         }),
       },
     })

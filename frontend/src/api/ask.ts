@@ -1,6 +1,6 @@
 import { DEFAULT_API_BASE_URL, resolveApiBaseUrl } from './base-url'
 import type { PortalContext } from '../portal/messages'
-import type { NavigationNode, Proposal } from './content-configurations'
+import type { NavigationNode, Proposal, ProposalOperation } from './content-configurations'
 import { readSse, type SseMessage } from './sse'
 
 export interface Source {
@@ -50,10 +50,15 @@ export function toAskEvent(message: SseMessage): AskEvent | undefined {
       const proposal = data as {
         node: NavigationNode
         content_configuration: Record<string, unknown>
+        operation?: ProposalOperation
       }
       return {
         type: 'proposal',
-        proposal: { node: proposal.node, contentConfiguration: proposal.content_configuration },
+        proposal: {
+          node: proposal.node,
+          contentConfiguration: proposal.content_configuration,
+          operation: proposal.operation === 'update' ? 'update' : 'create',
+        },
       }
     }
     case 'delta':

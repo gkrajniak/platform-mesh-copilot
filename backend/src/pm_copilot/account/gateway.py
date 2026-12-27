@@ -1,40 +1,37 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx2
 from pydantic import SecretStr
 
+from pm_copilot.account.content import is_copilot_managed, navigation_node_of
+
 KCP_PATH_PATTERN = re.compile(r"^root:orgs(:[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 KCP_PATH_PLACEHOLDER = "{kcp_path}"
 
-LIST_CONTENT_CONFIGURATIONS = """
-query {
-  ui_platform_mesh_io {
-    v1alpha1 {
-      ContentConfigurations {
-        items {
-          metadata { name }
-          status { conditions { type status reason message } }
-        }
-      }
-    }
-  }
-}
-"""
-
-
-CONDITION_FIELDS = "conditions { type status reason message }"
+CONDITION_FIELDS = "conditions { type status reason message observedGeneration }"
+CONTENT_CONFIGURATION_FIELDS = (
+    "metadata { name labels generation } "
+    "spec { inlineConfiguration { content } } "
+    f"status {{ {CONDITION_FIELDS} }}"
+)
 VERSION_TYPENAME = "{ ui_platform_mesh_io { v1alpha1 { __typename } } }"
 QUERY_TYPE_SUFFIX = "Query"
+LIST_CONTENT_CONFIGURATIONS = f"""
+query {{
+  ui_platform_mesh_io {{
+    v1alpha1 {{
+      ContentConfigurations {{ items {{ {CONTENT_CONFIGURATION_FIELDS} }} }}
+    }}
+  }}
+}}
+"""
 GET_CONTENT_CONFIGURATION = f"""
 query ($name: String!) {{
   ui_platform_mesh_io {{
     v1alpha1 {{
-      ContentConfiguration(name: $name) {{
-        metadata {{ name }}
-        status {{ {CONDITION_FIELDS} }}
-      }}
+      ContentConfiguration(name: $name) {{ {CONTENT_CONFIGURATION_FIELDS} }}
     }}
   }}
 }}
@@ -47,8 +44,21 @@ mutation ($object: {input_type}!, $dryRun: Boolean) {{
   ui_platform_mesh_io {{
     v1alpha1 {{
       createContentConfiguration(object: $object, dryRun: $dryRun) {{
-        metadata {{ name }}
-        status {{ {CONDITION_FIELDS} }}
+        {CONTENT_CONFIGURATION_FIELDS}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+def update_content_configuration_mutation(input_type: str) -> str:
+    return f"""
+mutation ($name: String!, $object: {input_type}!, $dryRun: Boolean) {{
+  ui_platform_mesh_io {{
+    v1alpha1 {{
+      updateContentConfiguration(name: $name, object: $object, dryRun: $dryRun) {{
+        {CONTENT_CONFIGURATION_FIELDS}
       }}
     }}
   }}
@@ -96,12 +106,16 @@ class Condition:
     status: str
     reason: str | None = None
     message: str | None = None
+    observed_generation: int | None = None
 
 
 @dataclass(frozen=True)
 class ContentConfigurationSummary:
     name: str
     conditions: list[Condition]
+    labels: dict[str, str] = field(default_factory=dict)
+    content: str | None = None
+    generation: int | None = None
 
     def condition(self, condition_type: str) -> Condition | None:
         return next((c for c in self.conditions if c.type == condition_type), None)
@@ -109,7 +123,13 @@ class ContentConfigurationSummary:
     @property
     def ready(self) -> bool:
         ready = self.condition("Ready")
-        return ready is not None and ready.status == "True"
+        if ready is None or ready.status != "True":
+            return False
+        return (
+            self.generation is None
+            or ready.observed_generation is None
+            or ready.observed_generation >= self.generation
+        )
 
 
 class AccountGateway:
@@ -132,11 +152,7 @@ class AccountGateway:
     async def create_content_configuration(
         self, access: AccountAccess, content_configuration: dict[str, Any], *, dry_run: bool
     ) -> ContentConfigurationSummary:
-        typename = await self._query(access, VERSION_TYPENAME)
-        input_type = input_type_name(
-            typename["ui_platform_mesh_io"]["v1alpha1"]["__typename"],
-            content_configuration["kind"],
-        )
+        input_type = await self._input_type(access, content_configuration)
         data = await self._query(
             access,
             create_content_configuration_mutation(input_type),
@@ -144,6 +160,37 @@ class AccountGateway:
         )
         created = data["ui_platform_mesh_io"]["v1alpha1"]["createContentConfiguration"]
         return content_configuration_summary(created)
+
+    async def update_content_configuration(
+        self, access: AccountAccess, content_configuration: dict[str, Any], *, dry_run: bool
+    ) -> ContentConfigurationSummary:
+        input_type = await self._input_type(access, content_configuration)
+        data = await self._query(
+            access,
+            update_content_configuration_mutation(input_type),
+            {
+                "name": content_configuration["metadata"]["name"],
+                "object": content_configuration,
+                "dryRun": dry_run,
+            },
+        )
+        updated = data["ui_platform_mesh_io"]["v1alpha1"]["updateContentConfiguration"]
+        return content_configuration_summary(updated)
+
+    async def find_content_configuration(
+        self, access: AccountAccess, name: str
+    ) -> ContentConfigurationSummary | None:
+        items = await self.list_content_configurations(access)
+        return next((item for item in items if item.name == name), None)
+
+    async def _input_type(
+        self, access: AccountAccess, content_configuration: dict[str, Any]
+    ) -> str:
+        typename = await self._query(access, VERSION_TYPENAME)
+        return input_type_name(
+            typename["ui_platform_mesh_io"]["v1alpha1"]["__typename"],
+            content_configuration["kind"],
+        )
 
     async def get_content_configuration(
         self, access: AccountAccess, name: str
@@ -172,14 +219,19 @@ class AccountGateway:
 
 def content_configuration_summary(item: dict[str, Any]) -> ContentConfigurationSummary:
     conditions = (item.get("status") or {}).get("conditions") or []
+    inline = ((item.get("spec") or {}).get("inlineConfiguration")) or {}
     return ContentConfigurationSummary(
         name=item["metadata"]["name"],
+        labels=dict(item["metadata"].get("labels") or {}),
+        generation=item["metadata"].get("generation"),
+        content=inline.get("content"),
         conditions=[
             Condition(
                 type=condition["type"],
                 status=condition["status"],
                 reason=condition.get("reason"),
                 message=condition.get("message"),
+                observed_generation=condition.get("observedGeneration"),
             )
             for condition in conditions
         ],
@@ -197,4 +249,8 @@ def format_content_configurations(kcp_path: str, items: list[ContentConfiguratio
             for condition in item.conditions
         )
         lines.append(f"- {item.name}: {conditions or 'no conditions yet'}")
+        if is_copilot_managed(item.labels) and (node := navigation_node_of(item.content)):
+            lines.append(
+                f"  created by the copilot, so it may update it: node {node.model_dump_json()}"
+            )
     return "\n".join(lines)
