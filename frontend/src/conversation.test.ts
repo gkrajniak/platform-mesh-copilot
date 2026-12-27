@@ -38,6 +38,7 @@ describe('conversationReducer', () => {
           toolCalls: [],
           error: null,
           threadId: null,
+          proposal: null,
         },
       },
     ])

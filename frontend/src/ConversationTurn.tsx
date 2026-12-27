@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react'
 import { AnswerText } from './AnswerText'
+import { ApprovalCard } from './ApprovalCard'
 import { describeToolCall, shortHeading, sourceKey } from './answer'
 import type { Turn } from './conversation'
 
 const COPIED_FEEDBACK_MS = 2000
 
-export function ConversationTurn({ turn }: { turn: Turn }) {
+interface ConversationTurnProps {
+  turn: Turn
+  onApply?: () => void
+  onCancel?: () => void
+}
+
+function ignore() {}
+
+export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: ConversationTurnProps) {
   const { question, modelName, answer } = turn
   const [copied, setCopied] = useState(false)
 
@@ -57,6 +66,10 @@ export function ConversationTurn({ turn }: { turn: Turn }) {
             )}
           </div>
         </div>
+      )}
+
+      {answer.proposal && (
+        <ApprovalCard proposal={answer.proposal} onApply={onApply} onCancel={onCancel} />
       )}
 
       {answer.error && (

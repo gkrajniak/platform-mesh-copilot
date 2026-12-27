@@ -1,4 +1,5 @@
 import type { AskEvent, Source } from './api/ask'
+import { pendingProposal, type ProposalAction, proposalReducer, type ProposalState } from './proposal'
 
 export interface ToolCallStatus {
   name: string
@@ -12,6 +13,7 @@ export interface AnswerState {
   toolCalls: ToolCallStatus[]
   error: string | null
   threadId: string | null
+  proposal: ProposalState | null
 }
 
 export type AnswerAction =
@@ -20,6 +22,7 @@ export type AnswerAction =
   | { type: 'stopped' }
   | { type: 'ended' }
   | { type: 'failed'; detail: string }
+  | { type: 'proposal_update'; action: ProposalAction }
 
 export const ENDED_EARLY_DETAIL = 'The answer ended before it was finished.'
 
@@ -30,6 +33,7 @@ export const initialAnswer: AnswerState = {
   toolCalls: [],
   error: null,
   threadId: null,
+  proposal: null,
 }
 
 export function answerReducer(state: AnswerState, action: AnswerAction): AnswerState {
@@ -42,6 +46,12 @@ export function answerReducer(state: AnswerState, action: AnswerAction): AnswerS
       return { ...state, sources: action.sources }
     case 'tool_call':
       return { ...state, toolCalls: [...state.toolCalls, { name: action.name, input: action.input }] }
+    case 'proposal':
+      return { ...state, proposal: pendingProposal(action.proposal) }
+    case 'proposal_update':
+      return state.proposal
+        ? { ...state, proposal: proposalReducer(state.proposal, action.action) }
+        : state
     case 'delta':
       return { ...state, text: state.text + action.text }
     case 'done':
@@ -86,6 +96,10 @@ export function describeToolCall(call: ToolCallStatus): string {
       return `Reading the README of ${text(call.input.organization)}/${text(call.input.name)}`
     case 'get_document':
       return `Reading ${text(call.input.path)} of ${text(call.input.organization)}/${text(call.input.name)}`
+    case 'list_account_content':
+      return 'Reading the open account'
+    case 'propose_navigation_node':
+      return `Checking the node “${text(call.input.label)}” with a dry run`
     default:
       return `Calling ${call.name}`
   }

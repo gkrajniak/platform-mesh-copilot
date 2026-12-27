@@ -174,7 +174,7 @@ def create_chat_model(
         betas=[FALLBACK_BETA, THINKING_BINDING_BETA],
         model_kwargs={"fallbacks": "default"},
     )
-    if settings.anthropic_api_key is not None:
+    if settings.anthropic_auth_token is None and settings.anthropic_api_key is not None:
         model.anthropic_api_key = settings.anthropic_api_key
     return model
 

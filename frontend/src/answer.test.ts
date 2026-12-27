@@ -43,6 +43,7 @@ describe('answerReducer', () => {
       toolCalls: [{ name: 'search_docs', input: { query: 'build' } }],
       error: null,
       threadId: 'thread-1',
+      proposal: null,
     })
   })
 
@@ -119,6 +120,30 @@ describe('ending the stream', () => {
   })
 })
 
+describe('proposals', () => {
+  const proposal = {
+    node: { label: 'Docs', path_segment: 'docs', url: 'https://example.com/', icon: null, order: 900 },
+    contentConfiguration: { metadata: { name: 'copilot-docs' } },
+  }
+
+  it('keeps the proposal as pending and updates it while it is applied', () => {
+    const proposed = answerReducer(answerReducer(initialAnswer, { type: 'start' }), {
+      type: 'proposal',
+      proposal,
+    })
+    expect(proposed.proposal).toMatchObject({ status: 'pending', node: proposal.node })
+
+    const applying = answerReducer(proposed, { type: 'proposal_update', action: { type: 'applying' } })
+    expect(applying.proposal?.status).toBe('applying')
+  })
+
+  it('ignores updates when the answer has no proposal', () => {
+    expect(answerReducer(initialAnswer, { type: 'proposal_update', action: { type: 'applying' } })).toBe(
+      initialAnswer,
+    )
+  })
+})
+
 describe('describeToolCall', () => {
   it('describes the copilot tools in plain words', () => {
     expect(describeToolCall({ name: 'search_docs', input: { query: 'build portal-server-lib' } })).toBe(
@@ -133,6 +158,13 @@ describe('describeToolCall', () => {
         input: { organization: 'openmfp', name: 'portal-ui-lib', path: 'docs/readme-local-setup.md' },
       }),
     ).toBe('Reading docs/readme-local-setup.md of openmfp/portal-ui-lib')
+  })
+
+  it('describes the account tools', () => {
+    expect(describeToolCall({ name: 'list_account_content', input: {} })).toBe('Reading the open account')
+    expect(describeToolCall({ name: 'propose_navigation_node', input: { label: 'Docs' } })).toBe(
+      'Checking the node “Docs” with a dry run',
+    )
   })
 
   it('falls back to the tool name for unknown tools', () => {

@@ -1,9 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PORTAL_MESSAGE, type PortalContext, portalOrigin, readPortalContext } from './messages'
 import { PORTAL_ORIGINS } from './origins'
 
-export function usePortalContext(embedded: boolean): PortalContext | null {
+export interface PortalConnection {
+  context: PortalContext | null
+  notifyContentChanged: () => void
+}
+
+export function usePortalContext(embedded: boolean): PortalConnection {
   const [context, setContext] = useState<PortalContext | null>(null)
+  const origin = useRef<string | null>(null)
 
   useEffect(() => {
     if (!embedded || window.parent === window) {
@@ -12,6 +18,7 @@ export function usePortalContext(embedded: boolean): PortalContext | null {
     const onMessage = (event: MessageEvent) => {
       const next = readPortalContext(event, window.parent, PORTAL_ORIGINS)
       if (next) {
+        origin.current = event.origin
         setContext(next)
       }
     }
@@ -29,5 +36,11 @@ export function usePortalContext(embedded: boolean): PortalContext | null {
     }
   }, [embedded])
 
-  return context
+  const notifyContentChanged = useCallback(() => {
+    if (origin.current) {
+      window.parent.postMessage({ type: PORTAL_MESSAGE.contentChanged }, origin.current)
+    }
+  }, [])
+
+  return { context, notifyContentChanged }
 }

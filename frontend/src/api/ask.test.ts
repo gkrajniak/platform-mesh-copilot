@@ -36,6 +36,20 @@ describe('toAskEvent', () => {
     })
   })
 
+  it('maps a proposal for the approval card', () => {
+    const node = { label: 'Docs', path_segment: 'docs', url: 'https://example.com/', icon: null, order: 900 }
+
+    expect(
+      toAskEvent({
+        event: 'proposal',
+        data: JSON.stringify({ node, content_configuration: { metadata: { name: 'copilot-docs' } } }),
+      }),
+    ).toEqual({
+      type: 'proposal',
+      proposal: { node, contentConfiguration: { metadata: { name: 'copilot-docs' } } },
+    })
+  })
+
   it('ignores unknown events', () => {
     expect(toAskEvent({ event: 'ping', data: '{}' })).toBeUndefined()
   })

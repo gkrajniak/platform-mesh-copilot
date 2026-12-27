@@ -32,10 +32,19 @@ TRACE_CONTENT: OpenTelemetryOptions = {"traces": {"content_mode": "content"}}
 
 
 def create_anthropic_client(settings: Settings) -> AsyncAnthropic:
+    if settings.anthropic_auth_token is not None:
+        return AsyncAnthropic(
+            api_key=None,
+            auth_token=settings.anthropic_auth_token.get_secret_value(),
+            base_url=settings.anthropic_base_url,
+            open_telemetry=TRACE_CONTENT,
+        )
     if settings.anthropic_api_key is None:
-        return AsyncAnthropic(open_telemetry=TRACE_CONTENT)
+        return AsyncAnthropic(base_url=settings.anthropic_base_url, open_telemetry=TRACE_CONTENT)
     return AsyncAnthropic(
-        api_key=settings.anthropic_api_key.get_secret_value(), open_telemetry=TRACE_CONTENT
+        api_key=settings.anthropic_api_key.get_secret_value(),
+        base_url=settings.anthropic_base_url,
+        open_telemetry=TRACE_CONTENT,
     )
 
 
