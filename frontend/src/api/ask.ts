@@ -1,5 +1,6 @@
 import { DEFAULT_API_BASE_URL, resolveApiBaseUrl } from './base-url'
 import type { PortalContext } from '../portal/messages'
+import type { NavigationNode, Proposal } from './content-configurations'
 import { readSse, type SseMessage } from './sse'
 
 export interface Source {
@@ -15,6 +16,7 @@ export type AskEvent =
   | { type: 'thread'; threadId: string }
   | { type: 'sources'; sources: Source[] }
   | { type: 'tool_call'; name: string; input: Record<string, unknown> }
+  | { type: 'proposal'; proposal: Proposal }
   | { type: 'delta'; text: string }
   | { type: 'done' }
   | { type: 'error'; detail: string }
@@ -43,6 +45,16 @@ export function toAskEvent(message: SseMessage): AskEvent | undefined {
     case 'tool_call': {
       const call = data as { name: string; input: Record<string, unknown> }
       return { type: 'tool_call', name: call.name, input: call.input }
+    }
+    case 'proposal': {
+      const proposal = data as {
+        node: NavigationNode
+        content_configuration: Record<string, unknown>
+      }
+      return {
+        type: 'proposal',
+        proposal: { node: proposal.node, contentConfiguration: proposal.content_configuration },
+      }
     }
     case 'delta':
       return { type: 'delta', text: (data as { text: string }).text }

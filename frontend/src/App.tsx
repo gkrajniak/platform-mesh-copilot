@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react'
 import { askStream } from './api/ask'
+import { applyNavigationNode } from './api/content-configurations'
 import {
   chooseModel,
   describeModel,
@@ -13,6 +14,7 @@ import {
   initialConversation,
   isStreaming,
   threadOf,
+  type Turn,
 } from './conversation'
 import { ConversationTurn } from './ConversationTurn'
 import {
@@ -24,6 +26,7 @@ import {
   stepFontScale,
 } from './font-scale'
 import { usePortalContext } from './portal/usePortalContext'
+import { canApply, type ProposalAction } from './proposal'
 
 interface PendingAnswer {
   turnId: number
@@ -35,7 +38,7 @@ interface AppProps {
 }
 
 function App({ embedded = false }: AppProps) {
-  const portal = usePortalContext(embedded)
+  const { context: portal, notifyContentChanged } = usePortalContext(embedded)
   const [question, setQuestion] = useState('')
   const [conversation, dispatch] = useReducer(conversationReducer, initialConversation)
   const pending = useRef<PendingAnswer | null>(null)
@@ -101,6 +104,30 @@ function App({ embedded = false }: AppProps) {
     pending.current = null
     dispatch({ type: 'reset' })
     setQuestion('')
+  }
+
+  function updateProposal(turnId: number, action: ProposalAction) {
+    dispatch({ type: 'answer', turnId, action: { type: 'proposal_update', action } })
+  }
+
+  async function applyProposal(turn: Turn) {
+    const proposal = turn.answer.proposal
+    if (!proposal || !canApply(proposal)) {
+      return
+    }
+    updateProposal(turn.id, { type: 'applying' })
+    try {
+      const applied = await applyNavigationNode(proposal.node, turn.answer.threadId, portal)
+      updateProposal(turn.id, { type: 'applied', ready: applied.ready })
+      if (applied.ready) {
+        notifyContentChanged()
+      }
+    } catch (error) {
+      updateProposal(turn.id, {
+        type: 'failed',
+        detail: error instanceof Error ? error.message : String(error),
+      })
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -210,7 +237,14 @@ function App({ embedded = false }: AppProps) {
               </div>
             </section>
           ) : (
-            conversation.turns.map((turn) => <ConversationTurn key={turn.id} turn={turn} />)
+            conversation.turns.map((turn) => (
+              <ConversationTurn
+                key={turn.id}
+                turn={turn}
+                onApply={() => void applyProposal(turn)}
+                onCancel={() => updateProposal(turn.id, { type: 'cancelled' })}
+              />
+            ))
           )}
           <div ref={threadEnd} />
         </div>

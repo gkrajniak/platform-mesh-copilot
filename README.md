@@ -86,6 +86,8 @@ The backend reads environment variables with the prefix `PM_COPILOT_`, or the sa
 | Variable | Default | Purpose |
 |---|---|---|
 | `PM_COPILOT_ANTHROPIC_API_KEY` | none | Claude API key; falls back to `ANTHROPIC_API_KEY` |
+| `PM_COPILOT_ANTHROPIC_BASE_URL` | Anthropic API | Another Anthropic-compatible endpoint, such as a local LLM proxy (`http://localhost:6655`) |
+| `PM_COPILOT_ANTHROPIC_AUTH_TOKEN` | none | Bearer token for that proxy; when set, the backend sends it instead of `PM_COPILOT_ANTHROPIC_API_KEY` |
 | `PM_COPILOT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Default Claude model; one of `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
 | `PM_COPILOT_ANTHROPIC_EFFORT` | `low` | Effort: `low`, `medium`, `high`, `xhigh` or `max` |
 | `PM_COPILOT_PROMPT_CACHE_TTL` | `5m` | How long the agent's prompt cache lives after its last use: `5m` or `1h` |
@@ -106,7 +108,7 @@ The backend reads environment variables with the prefix `PM_COPILOT_`, or the sa
 
 The frontend calls the backend at `http://localhost:8000`; set `VITE_API_BASE_URL` to change it at build time. An `apiBaseUrl` parameter in the page URL, such as `http://localhost:5173/?apiBaseUrl=http://localhost:9000`, overrides both; values that are not `http` or `https` URLs are ignored. Add `embedded=1` for the compact layout used in the Platform Mesh portal dialog.
 
-In the portal dialog the copilot UI accepts the portal's `pm-copilot.context` message (the user's token and the open account) only from the origins in `VITE_PORTAL_ORIGINS`, a comma-separated list. An entry may use `*` for exactly one subdomain label, such as `https://*.portal.example.com`. Without the variable the local portal origins are allowed: `http://portal.localhost:4300`, `http://*.portal.localhost:4300`, `https://pm.127-0-0-1.sslip.io:31000` and `https://*.pm.127-0-0-1.sslip.io:31000`. The token stays in memory and goes to the backend as `Authorization: Bearer` with the workspace path in `X-PM-Kcp-Path`.
+In the portal dialog the copilot UI accepts the portal's `pm-copilot.context` message (the user's token and the open account) only from the origins in `VITE_PORTAL_ORIGINS`, a comma-separated list. An entry may use `*` for exactly one subdomain label, such as `https://*.portal.example.com`. Without the variable the local portal origins are allowed: `http://portal.localhost:4300`, `http://*.portal.localhost:4300`, `https://pm.127-0-0-1.sslip.io:31000` and `https://*.pm.127-0-0-1.sslip.io:31000`. The token stays in memory and goes to the backend as `Authorization: Bearer` with the workspace path in `X-PM-Kcp-Path`. When the agent proposes a navigation node, the answer shows an approval card with the ContentConfiguration; Apply calls `POST /agent/content-configurations`, shows whether it became Ready, and then sends `pm-copilot.content-changed` to the portal, which refreshes its navigation. Cancel creates nothing.
 
 The default `RAG_TOP_K` of 14 comes from the retrieval eval: with 14 chunks every labeled question gets all the chunks that answer it. Since the `platform-mesh/ui` READMEs were added, 8 chunks leave out one of them. In the answer eval (one run each), 14 chunks raised `facts_covered` from 0.95 ± 0.06 to 0.99 ± 0.03, for about a third more input tokens.
 

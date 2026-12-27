@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ConversationTurn } from './ConversationTurn'
 import { initialAnswer } from './answer'
+import { pendingProposal } from './proposal'
 import type { Turn } from './conversation'
 
 function render(turn: Turn): string {
@@ -44,5 +45,25 @@ describe('ConversationTurn', () => {
     })
 
     expect(html).toContain('Claude Opus 5.5')
+  })
+
+  it('shows the approval card for a proposed change', () => {
+    const html = render({
+      id: 1,
+      question: 'Add a Docs node',
+      modelName: null,
+      answer: {
+        ...initialAnswer,
+        status: 'done',
+        text: 'Review the card.',
+        proposal: pendingProposal({
+          node: { label: 'Docs', path_segment: 'docs', url: 'https://example.com/', icon: null, order: 900 },
+          contentConfiguration: { metadata: { name: 'copilot-docs' } },
+        }),
+      },
+    })
+
+    expect(html).toContain('aria-label="Proposed change"')
+    expect(html).toContain('>Apply</button>')
   })
 })
