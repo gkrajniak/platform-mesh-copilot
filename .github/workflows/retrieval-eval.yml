@@ -49,6 +49,8 @@ jobs:
       PM_COPILOT_DATABASE_URL: postgresql+asyncpg://copilot:copilot@localhost:5432/pm_copilot
       PM_COPILOT_GITHUB_TOKEN: ${{ github.token }}
       PM_COPILOT_VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      PM_COPILOT_ANTHROPIC_MODEL: claude-opus-5-5
+      PM_COPILOT_EVAL_MODEL: claude-haiku-5-5
     steps:
       - uses: actions/checkout@v7
 

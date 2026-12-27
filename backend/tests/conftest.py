@@ -90,6 +90,8 @@ def anyio_backend() -> str:
 def settings(test_database_url: str) -> Settings:
     return Settings(
         environment="test",
+        anthropic_model="claude-opus-5-5",
+        eval_model="claude-haiku-5-5",
         database_url=PostgresDsn(test_database_url),
         langfuse_public_key="pk-lf-test",
         langfuse_secret_key=SecretStr("sk-lf-test"),

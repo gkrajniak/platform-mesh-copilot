@@ -8,6 +8,7 @@ from anthropic.types import ToolUseBlock
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.messages.ai import InputTokenDetails, UsageMetadata
 
+from pm_copilot.config import Settings
 from pm_copilot.evals.answer_judge import (
     SUBMIT_VERDICT,
     AnswerJudge,
@@ -26,6 +27,7 @@ from pm_copilot.evals.answers import (
     CostBudget,
     RunWriter,
     anthropic_usage,
+    eval_settings,
     format_cost,
     format_summary,
     gate_failures,
@@ -352,6 +354,19 @@ def test_gate_fails_on_contradictions_unanswered_questions_and_skips() -> None:
 def test_parse_args_uses_the_copilot_key_unless_proxy_is_set() -> None:
     assert parse_args([]).proxy is False
     assert parse_args(["--proxy"]).proxy is True
+
+
+def test_parse_args_takes_a_model_for_one_run() -> None:
+    assert parse_args([]).model is None
+    assert parse_args(["--model", "claude-opus-5-5"]).model == "claude-opus-5-5"
+    with pytest.raises(SystemExit):
+        parse_args(["--model", "gpt-5"])
+
+
+def test_eval_answers_with_the_eval_model_unless_the_run_names_one(settings: Settings) -> None:
+    assert eval_settings(settings, None).anthropic_model == settings.eval_model
+    assert eval_settings(settings, "claude-sonnet-5-5").anthropic_model == "claude-sonnet-5-5"
+    assert settings.anthropic_model == "claude-opus-5-5"
 
 
 def test_parse_args_accepts_only_baseline_or_numbered_variants() -> None:
