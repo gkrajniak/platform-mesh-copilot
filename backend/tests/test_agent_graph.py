@@ -21,6 +21,7 @@ from pydantic import Field, PostgresDsn, SecretStr
 from pm_copilot.account.gateway import AccountAccess, AccountGateway
 from pm_copilot.agent.checkpoints import postgres_checkpoints
 from pm_copilot.agent.graph import (
+    TROUBLESHOOTING_PROMPT,
     AgentEvent,
     AgentProposal,
     AgentSources,
@@ -734,6 +735,42 @@ async def test_agent_marks_the_system_prompt_tools_and_conversation_for_caching(
     assert body["cache_control"] == {"type": "ephemeral", "ttl": ttl}
     assert body["system"][-1]["cache_control"] == {"type": "ephemeral", "ttl": ttl}
     assert body["tools"][-1]["cache_control"] == {"type": "ephemeral", "ttl": ttl}
+
+
+async def test_agent_system_prompt_asks_for_evidence_before_a_troubleshooting_answer(
+    settings: Settings,
+) -> None:
+    requests: list[dict[str, Any]] = []
+
+    def claude_api(request: httpx2.Request) -> httpx2.Response:
+        requests.append(json.loads(request.content))
+        return httpx2.Response(200, json=claude_message("Node.js 22."))
+
+    client = AsyncAnthropic(
+        api_key="test-key",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(claude_api)),
+    )
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: httpx2.Response(404)))
+    copilot = CopilotAgent(
+        model=create_chat_model(settings, client),
+        retriever=DocumentChunkRetriever(search=FakeSearch(matches=[REQUIREMENTS]), k=8),
+        readmes=ReadmeReader(GitHubClient(http), KNOWN_LIBRARIES),
+        libraries=KNOWN_LIBRARIES,
+        checkpointer=InMemorySaver(),
+        summary_trigger_tokens=20_000,
+        prompt_cache_ttl="5m",
+        langfuse=untraced_langfuse(),
+        callbacks=[],
+    )
+
+    await copilot.ask("Why does my node not show the page?")
+
+    [body] = requests
+    system = "".join(block["text"] for block in body["system"])
+    assert "openmfp/portal-ui-lib (ui)" in system
+    assert system.endswith(TROUBLESHOOTING_PROMPT)
+    assert "missing keys included" in TROUBLESHOOTING_PROMPT
+    assert "list_account_content" in TROUBLESHOOTING_PROMPT
 
 
 async def test_agent_answers_with_the_model_the_question_names() -> None:
