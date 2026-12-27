@@ -1,6 +1,14 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -89,6 +97,18 @@ LOADING_INDICATOR_NOTE = (
     "that they can ask to turn the loading indicator off."
 )
 ACTION_PREFIX = "[Action taken in the portal, not a question]"
+TROUBLESHOOTING_PROMPT = (
+    "When the user asks why something does not work or does not show up, investigate before "
+    "you answer. Collect evidence with your tools first: read the open account with "
+    f"{LIST_ACCOUNT_CONTENT_TOOL_NAME} when the question is about it, and search the "
+    "documentation for each configuration key the failing setup sets and for the keys that "
+    "working examples set but the failing setup leaves out. Compare the failing setup with one "
+    "that works, such as another node in the account or an example in the documentation, and "
+    "go through every difference, missing keys included. Then name the cause the evidence "
+    "points to and what you checked. When a possible cause needs a check your tools cannot "
+    "do, such as the response headers of a URL, say which check and how the user can run it, "
+    "instead of listing generic causes."
+)
 SUMMARY_SOURCE = "summarization"
 SUMMARY_PROMPT = (
     "You are summarizing the earlier part of a conversation between a developer and the "
@@ -214,6 +234,10 @@ def build_prompt(question: str, documents: Sequence[Document]) -> str:
 
 def question_message(question: str, documents: Sequence[Document]) -> HumanMessage:
     return HumanMessage(build_prompt(question, documents), id=str(uuid4()))
+
+
+def build_agent_system_prompt(libraries: Iterable[Library]) -> str:
+    return f"{build_system_prompt(libraries)}\n\n{TROUBLESHOOTING_PROMPT}"
 
 
 def build_tools(
@@ -434,7 +458,7 @@ class CopilotAgent:
         self._graph = create_agent(
             model,
             tools=build_tools(retriever, readmes, account_gateway),
-            system_prompt=build_system_prompt(libraries),
+            system_prompt=build_agent_system_prompt(libraries),
             middleware=middleware,
             context_schema=AgentContext,
             checkpointer=checkpointer,
