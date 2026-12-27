@@ -7,11 +7,15 @@ export interface NavigationNode {
   url: string
   icon: string | null
   order: number
+  loading_indicator?: boolean | null
 }
+
+export type ProposalOperation = 'create' | 'update'
 
 export interface Proposal {
   node: NavigationNode
   contentConfiguration: Record<string, unknown>
+  operation: ProposalOperation
 }
 
 export interface AppliedContentConfiguration {

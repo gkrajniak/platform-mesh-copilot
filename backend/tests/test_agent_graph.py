@@ -981,6 +981,22 @@ DRY_RUN_CREATED = {
 DOCS_NODE = {"label": "Docs", "path_segment": "docs", "url": "https://example.com/docs"}
 
 
+def listed(*items: dict[str, Any]) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        json={
+            "data": {
+                "ui_platform_mesh_io": {
+                    "v1alpha1": {"ContentConfigurations": {"items": list(items)}}
+                }
+            }
+        },
+    )
+
+
+NOTHING_LISTED = listed()
+
+
 @dataclass
 class ScriptedGateway:
     responses: list[httpx2.Response]
@@ -1002,7 +1018,11 @@ def propose_docs_then(answer: str) -> FakeToolCallingModel:
 
 async def test_agent_proposes_a_node_after_a_dry_run_and_streams_the_proposal() -> None:
     gateway = ScriptedGateway(
-        [httpx2.Response(200, json=VERSION_TYPENAME), httpx2.Response(200, json=DRY_RUN_CREATED)]
+        [
+            NOTHING_LISTED,
+            httpx2.Response(200, json=VERSION_TYPENAME),
+            httpx2.Response(200, json=DRY_RUN_CREATED),
+        ]
     )
     model = propose_docs_then("Review the card and click Apply.")
     copilot = agent(model, FakeSearch(), gateway=gateway.transport())
@@ -1012,15 +1032,19 @@ async def test_agent_proposes_a_node_after_a_dry_run_and_streams_the_proposal() 
     [proposal] = [event for event in events if isinstance(event, AgentProposal)]
     assert proposal.node.path_segment == "docs"
     assert proposal.content_configuration["metadata"]["name"] == "copilot-docs"
-    assert gateway.bodies[1]["variables"]["dryRun"] is True
-    assert gateway.bodies[1]["variables"]["object"] == proposal.content_configuration
+    assert proposal.operation == "create"
+    assert "createContentConfiguration" in gateway.bodies[2]["query"]
+    assert gateway.bodies[2]["variables"]["dryRun"] is True
+    assert gateway.bodies[2]["variables"]["object"] == proposal.content_configuration
     tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
-    assert "created only when they click Apply" in str(tool_result.content)
+    assert "nothing changes until they click Apply" in str(tool_result.content)
+    assert "they can ask to turn the loading indicator off" in str(tool_result.content)
 
 
 async def test_agent_reports_a_failed_dry_run_and_proposes_nothing() -> None:
     gateway = ScriptedGateway(
         [
+            NOTHING_LISTED,
             httpx2.Response(200, json=VERSION_TYPENAME),
             httpx2.Response(200, json={"data": None, "errors": [{"message": "forbidden"}]}),
         ]
@@ -1032,7 +1056,7 @@ async def test_agent_reports_a_failed_dry_run_and_proposes_nothing() -> None:
 
     assert not [event for event in events if isinstance(event, AgentProposal)]
     tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
-    assert "The dry run failed, nothing was created: forbidden" in str(tool_result.content)
+    assert "The dry run failed, nothing was changed: forbidden" in str(tool_result.content)
 
 
 async def test_agent_proposes_nothing_without_an_open_account() -> None:
@@ -1078,3 +1102,83 @@ async def test_agent_records_no_action_for_an_unknown_conversation() -> None:
         await agent(FakeToolCallingModel(responses=[]), FakeSearch()).record_action(
             uuid4(), "The user applied copilot-docs."
         )
+
+
+def existing_docs(labels: dict[str, str]) -> dict[str, Any]:
+    return {"metadata": {"name": "copilot-docs", "labels": labels}, "status": None}
+
+
+async def test_agent_proposes_an_update_of_a_node_it_created() -> None:
+    updated = {
+        "data": {
+            "ui_platform_mesh_io": {
+                "v1alpha1": {
+                    "updateContentConfiguration": {
+                        "metadata": {"name": "copilot-docs"},
+                        "status": None,
+                    }
+                }
+            }
+        }
+    }
+    gateway = ScriptedGateway(
+        [
+            listed(existing_docs({"app.kubernetes.io/managed-by": "pm-copilot"})),
+            httpx2.Response(200, json=VERSION_TYPENAME),
+            httpx2.Response(200, json=updated),
+        ]
+    )
+    model = propose_docs_then("Review the update and click Apply.")
+    copilot = agent(model, FakeSearch(), gateway=gateway.transport())
+
+    events = [event async for event in copilot.stream("Fix the Docs node", account=ACCOUNT)]
+
+    [proposal] = [event for event in events if isinstance(event, AgentProposal)]
+    assert proposal.operation == "update"
+    mutation = gateway.bodies[2]
+    assert "updateContentConfiguration" in mutation["query"]
+    assert mutation["variables"]["name"] == "copilot-docs"
+    assert mutation["variables"]["dryRun"] is True
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "update of ContentConfiguration copilot-docs" in str(tool_result.content)
+
+
+async def test_agent_does_not_touch_a_content_configuration_it_did_not_create() -> None:
+    gateway = ScriptedGateway([listed(existing_docs({}))])
+    model = propose_docs_then("Someone else owns it.")
+    copilot = agent(model, FakeSearch(), gateway=gateway.transport())
+
+    events = [event async for event in copilot.stream("Change the Docs node", account=ACCOUNT)]
+
+    assert not [event for event in events if isinstance(event, AgentProposal)]
+    assert len(gateway.bodies) == 1
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "was not created by the copilot" in str(tool_result.content)
+
+
+async def test_agent_turns_off_the_loading_indicator_when_asked() -> None:
+    gateway = ScriptedGateway(
+        [
+            NOTHING_LISTED,
+            httpx2.Response(200, json=VERSION_TYPENAME),
+            httpx2.Response(200, json=DRY_RUN_CREATED),
+        ]
+    )
+    model = FakeToolCallingModel(
+        responses=[
+            tool_call("propose_navigation_node", {**DOCS_NODE, "loading_indicator": False}),
+            AIMessage(content="Review the card."),
+        ]
+    )
+    copilot = agent(model, FakeSearch(), gateway=gateway.transport())
+
+    events = [event async for event in copilot.stream("Add Docs without spinner", account=ACCOUNT)]
+
+    [proposal] = [event for event in events if isinstance(event, AgentProposal)]
+    assert proposal.node.loading_indicator is False
+    content = json.loads(proposal.content_configuration["spec"]["inlineConfiguration"]["content"])
+    assert content["luigiConfigFragment"]["data"]["nodes"][0]["loadingIndicator"] == {
+        "enabled": False
+    }
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert "loading indicator off" not in str(tool_result.content)

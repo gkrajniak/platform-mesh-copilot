@@ -31,6 +31,12 @@ from langchain_core.tools import BaseTool
 from langfuse import Langfuse, LangfuseAgent, propagate_attributes
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from pm_copilot.account.apply import (
+    NotCopilotManagedError,
+    Operation,
+    choose_operation,
+    write_navigation_node,
+)
 from pm_copilot.account.content import (
     NavigationNode,
     build_content_configuration,
@@ -77,6 +83,11 @@ NO_ACCOUNT = (
 )
 GATEWAY_ERRORS = (GatewayQueryError, httpx2.HTTPError)
 PROPOSE_NAVIGATION_NODE_TOOL_NAME = "propose_navigation_node"
+LOADING_INDICATOR_NOTE = (
+    "The node keeps Luigi's default loading indicator: Luigi hides it only when the page uses "
+    "Luigi Client, so a page without it stays covered by the spinner. Tell the user this and "
+    "that they can ask to turn the loading indicator off."
+)
 ACTION_PREFIX = "[Action taken in the portal, not a question]"
 SUMMARY_SOURCE = "summarization"
 SUMMARY_PROMPT = (
@@ -127,6 +138,7 @@ class AgentSources:
 class AgentProposal:
     node: NavigationNode
     content_configuration: dict[str, Any]
+    operation: Operation = "create"
 
 
 type AgentEvent = AgentThread | AgentSources | AgentToolCall | AgentProposal | TextDelta
@@ -280,11 +292,17 @@ def build_tools(
     @tool(
         PROPOSE_NAVIGATION_NODE_TOOL_NAME,
         description=(
-            "Propose a new node in the side navigation of the Platform Mesh account the user "
-            "has open in the portal: a ContentConfiguration that shows the URL in the portal. "
-            "It checks the change with a dry run as the user and shows the user an approval "
-            "card; nothing is created until the user clicks Apply there. Use it only when the "
-            "user asks to add such a node, and tell them to review and apply the card."
+            "Propose a node in the side navigation of the Platform Mesh account the user has "
+            "open in the portal: a ContentConfiguration that shows the URL in the portal. If the "
+            "copilot already created a node with this path segment, it proposes to update that "
+            "node with the given fields instead; to change such a node, pass all its fields "
+            "from list_account_content with the changes. It checks the change with a dry run "
+            "as the user and shows the user an approval card; nothing changes until the user "
+            "clicks Apply there. Use it only when the user asks to add or change such a node, "
+            "and tell them to review and apply the card. Unless the user decided about "
+            "loading_indicator, tell them that Luigi keeps its loading indicator over a page "
+            "that does not use Luigi Client (most external sites), and that they can ask to "
+            "turn it off."
         ),
         args_schema=NavigationNode,
     )
@@ -295,6 +313,7 @@ def build_tools(
         runtime: ToolRuntime[AgentContext],
         icon: str | None = None,
         order: int = 900,
+        loading_indicator: bool | None = None,
     ) -> str:
         access = runtime.context.account
         if access is None or account_gateway is None:
@@ -306,25 +325,30 @@ def build_tools(
                 "url": url,
                 "icon": icon,
                 "order": order,
+                "loading_indicator": loading_indicator,
             }
         )
-        content_configuration = build_content_configuration(node)
         try:
-            await account_gateway.create_content_configuration(
-                access, content_configuration, dry_run=True
-            )
+            operation = await choose_operation(account_gateway, access, node)
+            await write_navigation_node(account_gateway, access, node, operation, dry_run=True)
+        except NotCopilotManagedError as error:
+            raise ToolException(str(error)) from error
         except GatewayAccessDeniedError as error:
             raise ToolException(
                 "The user's portal session has expired; ask them to reload the portal"
             ) from error
         except GATEWAY_ERRORS as error:
-            raise ToolException(f"The dry run failed, nothing was created: {error}") from error
-        runtime.stream_writer(AgentProposal(node, content_configuration))
-        return (
-            f"The dry run of ContentConfiguration {content_configuration_name(node)} in "
-            f"{access.kcp_path} passed. The user now sees an approval card; it is created only "
-            "when they click Apply."
+            raise ToolException(f"The dry run failed, nothing was changed: {error}") from error
+        runtime.stream_writer(AgentProposal(node, build_content_configuration(node), operation))
+        change = "update of" if operation == "update" else "new"
+        result = (
+            f"The dry run of the {change} ContentConfiguration {content_configuration_name(node)} "
+            f"in {access.kcp_path} passed. The user now sees an approval card; nothing changes "
+            "until they click Apply."
         )
+        if node.loading_indicator is None:
+            result += f" {LOADING_INDICATOR_NOTE}"
+        return result
 
     tools: list[BaseTool] = [
         search_docs,

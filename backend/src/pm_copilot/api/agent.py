@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, SecretStr
 
-from pm_copilot.account.apply import apply_navigation_node
+from pm_copilot.account.apply import NotCopilotManagedError, Operation, apply_navigation_node
 from pm_copilot.account.content import NavigationNode
 from pm_copilot.account.gateway import (
     AccountAccess,
@@ -148,12 +148,15 @@ async def agent_ask_stream(
                     )
                 case AgentToolCall(name=name, args=args):
                     yield ServerSentEvent(event="tool_call", data={"name": name, "input": args})
-                case AgentProposal(node=node, content_configuration=content_configuration):
+                case AgentProposal(
+                    node=node, content_configuration=content_configuration, operation=operation
+                ):
                     yield ServerSentEvent(
                         event="proposal",
                         data={
                             "node": node.model_dump(mode="json"),
                             "content_configuration": content_configuration,
+                            "operation": operation,
                         },
                     )
                 case TextDelta(text=text):
@@ -181,6 +184,7 @@ class ConditionResponse(BaseModel):
 
 class AppliedContentConfigurationResponse(BaseModel):
     name: str
+    operation: Operation
     ready: bool
     conditions: list[ConditionResponse]
 
@@ -191,6 +195,7 @@ class AppliedContentConfigurationResponse(BaseModel):
         status.HTTP_400_BAD_REQUEST: {"description": "The gateway rejected the change"},
         status.HTTP_401_UNAUTHORIZED: {"description": "No portal token and account"},
         status.HTTP_403_FORBIDDEN: {"description": "The user may not change the account"},
+        status.HTTP_409_CONFLICT: {"description": "It exists and the copilot did not create it"},
     },
 )
 async def apply_content_configuration(
@@ -203,22 +208,26 @@ async def apply_content_configuration(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Open the copilot in the portal")
     try:
         applied = await apply_navigation_node(gateway, account, request.node)
+    except NotCopilotManagedError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
     except GatewayAccessDeniedError as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from error
     except GatewayQueryError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
     if request.thread_id is not None:
         state = "is Ready" if applied.ready else "is not Ready yet"
+        verb = "updated" if applied.operation == "update" else "created"
         try:
             await agent.record_action(
                 request.thread_id,
-                f"The user applied ContentConfiguration {applied.summary.name} in "
+                f"The user {verb} ContentConfiguration {applied.summary.name} in "
                 f"{account.kcp_path}; it {state}.",
             )
         except ConversationNotFoundError:
             logger.warning("Applied %s for an unknown conversation", applied.summary.name)
     return AppliedContentConfigurationResponse(
         name=applied.summary.name,
+        operation=applied.operation,
         ready=applied.ready,
         conditions=[
             ConditionResponse.model_validate(condition, from_attributes=True)
