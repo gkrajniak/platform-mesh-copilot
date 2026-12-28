@@ -14,7 +14,11 @@ from pm_copilot.tool_answers import (
     create_client,
 )
 
-MODELS: dict[str, Any] = {"anthropic_model": "claude-opus-5-5", "eval_model": "claude-haiku-5-5"}
+MODELS: dict[str, Any] = {
+    "anthropic_model": "claude-opus-5-5",
+    "eval_model": "claude-haiku-5-5",
+    "judge_model": "claude-sonnet-5-5",
+}
 
 
 class Verdict(BaseModel):

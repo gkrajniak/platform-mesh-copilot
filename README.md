@@ -90,6 +90,7 @@ The backend reads environment variables with the prefix `PM_COPILOT_`, or the sa
 | `PM_COPILOT_ANTHROPIC_AUTH_TOKEN` | none | Bearer token for that proxy; when set, the backend sends it instead of `PM_COPILOT_ANTHROPIC_API_KEY` |
 | `PM_COPILOT_ANTHROPIC_MODEL` | required | Default Claude model of the app, for example `claude-opus-5-5`; one of `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
 | `PM_COPILOT_EVAL_MODEL` | required | The model the agent answers with in the answer eval, for example `claude-haiku-5-5`, the model of the stored runs; same choices |
+| `PM_COPILOT_JUDGE_MODEL` | required | The model that grades the answers in the answer eval, for example `claude-sonnet-5-5`, the judge of the stored runs; same choices |
 | `PM_COPILOT_ANTHROPIC_EFFORT` | `low` | Effort: `low`, `medium`, `high`, `xhigh` or `max` |
 | `PM_COPILOT_PROMPT_CACHE_TTL` | `5m` | How long the agent's prompt cache lives after its last use: `5m` or `1h` |
 | `PM_COPILOT_VOYAGE_API_KEY` | none | Voyage AI API key; falls back to `VOYAGE_API_KEY` |
@@ -236,7 +237,7 @@ uv run python -m pm_copilot.evals.answers --proxy               # through the Cl
 uv run python -m pm_copilot.evals.answers --model claude-opus-5-5  # answer with another model
 ```
 
-The agent answers with `PM_COPILOT_EVAL_MODEL`, not `PM_COPILOT_ANTHROPIC_MODEL`; `--model` picks another one for a run. With `--proxy` both the agent and the judge use the proxy given by `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, such as the one a Claude Code session sets, instead of `PM_COPILOT_ANTHROPIC_API_KEY`. The printed cost is the list price either way.
+The agent answers with `PM_COPILOT_EVAL_MODEL`, not `PM_COPILOT_ANTHROPIC_MODEL`; `--model` picks another one for a run. The judge is `PM_COPILOT_JUDGE_MODEL`; keep it the same between runs you compare, since another judge grades differently. With `--proxy` both the agent and the judge use the proxy given by `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, such as the one a Claude Code session sets, instead of `PM_COPILOT_ANTHROPIC_API_KEY`. The printed cost is the list price either way.
 
 It prints a line per question, the means with a 95% confidence interval and the cost (agent, judge and failed attempts, from the token usage and the prices in `agent/catalog.py`), and writes each run to `.claude/hillclimb/agent-answers/<variant>/`: `results.jsonl` (scores, judge reasons, token usage, latency), `traces/` (the full conversation per question) and `errors.jsonl` (attempts that failed, such as API errors or timeouts; they are retried on the next run, and finished questions are skipped). The first run (`claude-haiku-5-5`, 26 questions, 1 repetition) scored `facts_covered` 0.97 ± 0.05, with no invented details and no contradictions, in 43 s for about $0.23, 93% of it for the judge.
 

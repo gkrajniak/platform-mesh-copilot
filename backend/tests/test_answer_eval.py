@@ -165,7 +165,9 @@ async def test_judge_returns_the_verdict_with_model_and_usage() -> None:
     messages = FakeMessages(
         judge_response("claude-sonnet-5-5", "tool_use", verdict("present", "missing"))
     )
-    judge = AnswerJudge(cast(AsyncAnthropic, SimpleNamespace(messages=messages)))
+    judge = AnswerJudge(
+        cast(AsyncAnthropic, SimpleNamespace(messages=messages)), "claude-sonnet-5-5"
+    )
 
     judgement = await judge.judge(CASE.question, CASE.facts, ["doc"], "Use 4300.")
 
@@ -193,7 +195,9 @@ async def test_judge_returns_the_verdict_with_model_and_usage() -> None:
 async def test_judge_rejects_another_model_a_cut_off_or_missing_answer_and_missing_facts(
     response: SimpleNamespace, reason: str
 ) -> None:
-    judge = AnswerJudge(cast(AsyncAnthropic, SimpleNamespace(messages=FakeMessages(response))))
+    judge = AnswerJudge(
+        cast(AsyncAnthropic, SimpleNamespace(messages=FakeMessages(response))), "claude-sonnet-5-5"
+    )
 
     with pytest.raises(JudgeError, match=reason):
         await judge.judge(CASE.question, CASE.facts, ["doc"], "Use 4300.")

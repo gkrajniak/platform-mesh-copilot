@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     anthropic_auth_token: SecretStr | None = None
     anthropic_model: ClaudeModel
     eval_model: ClaudeModel
+    judge_model: ClaudeModel
     anthropic_effort: Effort = "low"
     prompt_cache_ttl: PromptCacheTtl = "5m"
 
