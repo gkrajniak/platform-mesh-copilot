@@ -69,6 +69,16 @@ def _monorepo_library(
 
 
 PLATFORM_MESH_UI = "ui"
+LUIGI_NAVIGATION_REFERENCE = "docs/navigation-parameters-reference.md"
+
+LUIGI = Library(
+    organization=Organization.LUIGI_PROJECT,
+    name="luigi",
+    kind=LibraryKind.FRAMEWORK,
+    repository_url=HttpUrl("https://github.com/luigi-project/luigi"),
+    github_repository="luigi",
+    documents=(LUIGI_NAVIGATION_REFERENCE,),
+)
 
 
 KNOWN_LIBRARIES: tuple[Library, ...] = (
@@ -100,4 +110,5 @@ KNOWN_LIBRARIES: tuple[Library, ...] = (
         LibraryKind.MICRO_FRONTEND,
     ),
     _github_library(Organization.PLATFORM_MESH, PLATFORM_MESH_UI, LibraryKind.WORKSPACE),
+    LUIGI,
 )

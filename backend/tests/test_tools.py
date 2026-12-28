@@ -47,7 +47,7 @@ def test_get_readme_definition_is_strict_and_limited_to_known_repositories() -> 
     assert schema.get("properties") == {
         "organization": {
             "type": "string",
-            "enum": ["openmfp", "platform-mesh"],
+            "enum": ["luigi-project", "openmfp", "platform-mesh"],
             "description": "GitHub organization that owns the repository.",
         },
         "name": {
@@ -56,6 +56,7 @@ def test_get_readme_definition_is_strict_and_limited_to_known_repositories() -> 
                 "create-micro-frontend",
                 "generic-resource-ui",
                 "iam-ui",
+                "luigi",
                 "marketplace-ui",
                 "portal",
                 "portal-server-lib",

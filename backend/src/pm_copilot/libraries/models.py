@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 class Organization(StrEnum):
     OPENMFP = "openmfp"
     PLATFORM_MESH = "platform-mesh"
+    LUIGI_PROJECT = "luigi-project"
 
 
 class LibraryKind(StrEnum):
@@ -15,6 +16,7 @@ class LibraryKind(StrEnum):
     APP = "app"
     MICRO_FRONTEND = "micro-frontend"
     WORKSPACE = "workspace"
+    FRAMEWORK = "framework"
 
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -31,6 +33,7 @@ class Library(BaseModel):
     repository_url: HttpUrl
     github_repository: str = Field(pattern=SLUG_PATTERN, max_length=100)
     directory: str = Field(default="", pattern=DIRECTORY_PATTERN, max_length=200)
+    documents: tuple[str, ...] = Field(default=(), max_length=20)
 
     @property
     def docs_directory(self) -> str:

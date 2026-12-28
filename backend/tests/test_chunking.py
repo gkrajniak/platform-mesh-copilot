@@ -65,6 +65,26 @@ def test_ignores_hash_lines_inside_code_fences() -> None:
     assert following == Section(("repo", "Next"), "Done.")
 
 
+def test_ends_a_code_fence_indented_inside_a_list_item_at_its_closing_line() -> None:
+    markdown = (
+        "### loadingIndicator.enabled\n"
+        "- **example**:\n"
+        "    ```javascript\n"
+        "    loadingIndicator: { enabled: false }\n"
+        "   ```\n"
+        "### loadingIndicator.hideAutomatically\n"
+        "- **default**: `true`\n"
+    )
+
+    [enabled, hide_automatically] = split_markdown(markdown, "luigi")
+
+    assert enabled.headings == ("luigi", "loadingIndicator.enabled")
+    assert enabled.body.endswith("   ```")
+    assert hide_automatically == Section(
+        ("luigi", "loadingIndicator.hideAutomatically"), "- **default**: `true`"
+    )
+
+
 def test_strips_closing_hashes_and_indentation_from_headings() -> None:
     [section] = split_markdown("   ## Install ##\nnpm i\n", "repo")
 

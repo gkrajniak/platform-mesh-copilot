@@ -37,6 +37,8 @@ def source_title(library: Library, source_path: str) -> str:
 
 async def fetch_library_documents(github: GitHubClient, library: Library) -> dict[str, str]:
     owner, repo = library.organization, library.github_repository
+    if library.documents:
+        return {path: await github.get_file(owner, repo, path) for path in library.documents}
     documents = {README_SOURCE: await github.get_readme(owner, repo, library.directory)}
     prefix = library.path_in_repository("")
     for path in await github.list_markdown_files(owner, repo, library.docs_directory):

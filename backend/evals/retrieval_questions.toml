@@ -319,3 +319,27 @@ facts = [
   "The README doesn't name the license; it points to the `LICENSE` file and the REUSE tool for details.",
   "Copyright 2025 SAP SE or an SAP affiliate company and openMFP contributors.",
 ]
+
+[[questions]]
+question = "My portal node points to an external page like https://example.com, but the portal only shows a spinner. Why, and how do I fix it?"
+expected = [
+  "openmfp/portal-ui-lib > docs/readme-nodes-configuration.md > Configure micro frontend nodes in content-configuration.json for the portal > Structure and example of the content-configuration.json file > Luigi Standard Configuration Parameters for portal nodes > Turn off the loading indicator for portal nodes whose page doesn't use Luigi Client",
+]
+kind = "docs"
+facts = [
+  "Luigi keeps its loading indicator over the node until Luigi Client in the page reports that it has loaded, so a page without Luigi Client, such as an external website, stays covered.",
+  "Set `\"loadingIndicator\": { \"enabled\": false }` on the node.",
+  "Without the loading indicator, Luigi's `pageErrorHandler` doesn't work for that node.",
+]
+
+[[questions]]
+question = "My micro frontend loads its data after it starts. How do I keep Luigi's loading indicator until the data is there?"
+expected = [
+  "luigi-project/luigi > docs/navigation-parameters-reference.md > Navigation parameters reference > Node parameters > loadingIndicator.hideAutomatically",
+]
+kind = "docs"
+facts = [
+  "Set `loadingIndicator.hideAutomatically` to `false` on the node, so Luigi doesn't hide the indicator once the micro frontend is loaded.",
+  "Then hide it from the micro frontend with `LuigiClient.uxManager().hideLoadingIndicator()` when it is ready.",
+  "`hideAutomatically` only counts when the loading indicator is enabled.",
+]
