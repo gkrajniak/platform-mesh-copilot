@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 
-def test_list_libraries_returns_known_openmfp_and_platform_mesh_libraries(
+def test_list_libraries_returns_every_known_library(
     client: TestClient,
 ) -> None:
     response = client.get("/libraries")
@@ -21,6 +21,7 @@ def test_list_libraries_returns_known_openmfp_and_platform_mesh_libraries(
         "platform-mesh/iam-ui",
         "platform-mesh/marketplace-ui",
         "platform-mesh/ui",
+        "luigi-project/luigi",
     }
 
 
@@ -80,6 +81,7 @@ def test_get_library_distinguishes_same_name_across_organizations(client: TestCl
         "repository_url": "https://github.com/openmfp/portal-ui-lib",
         "github_repository": "portal-ui-lib",
         "directory": "",
+        "documents": [],
     }
     assert platform_mesh.status_code == 200
     assert platform_mesh.json() == {
@@ -89,6 +91,7 @@ def test_get_library_distinguishes_same_name_across_organizations(client: TestCl
         "repository_url": "https://github.com/platform-mesh/ui/tree/HEAD/libs/portal-ui-lib",
         "github_repository": "ui",
         "directory": "libs/portal-ui-lib",
+        "documents": [],
     }
 
 
@@ -135,7 +138,7 @@ def test_create_library_adds_it_to_the_list(client: TestClient) -> None:
     fetched = client.get("/libraries/platform-mesh/account-ui")
 
     assert created.status_code == 201
-    assert fetched.json() == payload
+    assert fetched.json() == {**payload, "documents": []}
 
 
 def test_create_library_rejects_duplicate_in_same_organization(client: TestClient) -> None:
@@ -188,3 +191,22 @@ def test_create_library_validates_payload(client: TestClient) -> None:
         "github_repository",
         "directory",
     }
+
+
+def test_luigi_is_covered_through_its_navigation_parameters_reference_only(
+    client: TestClient,
+) -> None:
+    response = client.get("/libraries", params={"kind": "framework"})
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "organization": "luigi-project",
+            "name": "luigi",
+            "kind": "framework",
+            "repository_url": "https://github.com/luigi-project/luigi",
+            "github_repository": "luigi",
+            "directory": "",
+            "documents": ["docs/navigation-parameters-reference.md"],
+        }
+    ]

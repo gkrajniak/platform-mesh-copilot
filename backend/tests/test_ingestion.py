@@ -262,6 +262,33 @@ async def test_ingest_library_stores_each_docs_file_as_its_own_source(setup: Set
     ]
 
 
+async def test_ingest_library_reads_only_the_listed_documents_of_a_library(setup: Setup) -> None:
+    files = {
+        "docs/navigation-parameters-reference.md": httpx2.Response(
+            200, text="# Navigation parameters reference\nConfigure the nodes.\n"
+        ),
+        "docs/general-settings.md": httpx2.Response(200, text="# General settings\n"),
+    }
+
+    result = await setup.ingest_library(
+        library=known_library("luigi-project", "luigi"), files=files
+    )
+
+    assert result == LibraryIngestionResult(
+        sources={
+            "docs/navigation-parameters-reference.md": IngestionResult(unchanged=False, chunks=1)
+        },
+        removed=[],
+    )
+    assert setup.voyage.texts == [
+        "luigi-project/luigi > docs/navigation-parameters-reference.md > "
+        "Navigation parameters reference\n\nConfigure the nodes."
+    ]
+    assert [request.url.path for request in setup.requests] == [
+        "/repos/luigi-project/luigi/contents/docs/navigation-parameters-reference.md"
+    ]
+
+
 async def test_ingest_library_removes_documents_that_are_gone_from_github(setup: Setup) -> None:
     guide = {"docs/guide.md": httpx2.Response(200, text="# Guide\nText.\n")}
     await setup.ingest_library(files=guide)
