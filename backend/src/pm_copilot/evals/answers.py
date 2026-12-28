@@ -231,7 +231,7 @@ async def eval_resources(
         yield EvalResources(
             agent=agent,
             checkpointer=checkpointer,
-            judge=AnswerJudge(judge_client),
+            judge=AnswerJudge(judge_client, settings.judge_model),
             sections=sections,
             system_prompt=build_system_prompt(KNOWN_LIBRARIES),
             agent_model=settings.anthropic_model,

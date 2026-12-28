@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 
 from pm_copilot.tool_answers import AnswerToolError, answer_from, answer_instruction, answer_tool
 
-JUDGE_MODEL = "claude-sonnet-5-5"
 JUDGE_MAX_TOKENS = 16_000
 SUBMIT_VERDICT = "submit_verdict"
 
@@ -115,7 +114,7 @@ SUBMIT_VERDICT_TOOL = answer_tool(
 
 
 class AnswerJudge:
-    def __init__(self, client: AsyncAnthropic, model: str = JUDGE_MODEL) -> None:
+    def __init__(self, client: AsyncAnthropic, model: str) -> None:
         self._client = client
         self._model = model
 

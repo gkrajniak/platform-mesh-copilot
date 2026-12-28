@@ -43,6 +43,7 @@ jobs:
     env:
       PM_COPILOT_ANTHROPIC_MODEL: claude-opus-5-5
       PM_COPILOT_EVAL_MODEL: claude-haiku-5-5
+      PM_COPILOT_JUDGE_MODEL: claude-sonnet-5-5
     steps:
       - uses: actions/checkout@v7
 
