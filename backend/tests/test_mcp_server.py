@@ -47,6 +47,7 @@ async def test_server_describes_itself_and_lists_its_tools() -> None:
         "search_docs",
         "get_readme",
         "get_document",
+        "list_documents",
     ]
     assert all("ctx" not in tool.input_schema.get("properties", {}) for tool in tools)
 
@@ -60,6 +61,7 @@ async def test_tools_are_marked_read_only_and_only_the_github_readers_reach_outs
         "search_docs": "Search the documentation",
         "get_readme": "Read a README",
         "get_document": "Read a docs file",
+        "list_documents": "List docs files",
     }
     hints = {
         tool.name: tool.annotations.model_dump(exclude_none=True)
@@ -72,6 +74,7 @@ async def test_tools_are_marked_read_only_and_only_the_github_readers_reach_outs
         "search_docs": own_data,
         "get_readme": {**own_data, "open_world_hint": True},
         "get_document": {**own_data, "open_world_hint": True},
+        "list_documents": {**own_data, "open_world_hint": True},
     }
 
 
@@ -209,3 +212,31 @@ async def test_get_document_reports_unavailable_files_as_tool_errors(
 
     assert result.is_error is True
     assert message in result.content[0].text  # type: ignore[union-attr]
+
+
+def git_tree(*paths: str, truncated: bool = False) -> httpx2.Response:
+    entries = [{"path": path, "type": "blob"} for path in paths]
+    return httpx2.Response(200, json={"tree": entries, "truncated": truncated})
+
+
+async def test_list_documents_lists_the_markdown_files_in_the_docs_folder() -> None:
+    tree = git_tree("README.md", "docs/faq.md", "docs/general-settings.md", "docs/logo.png")
+    async with Client(server_with(readme=tree)) as client:
+        result = await client.call_tool(
+            "list_documents", {"organization": "luigi-project", "name": "luigi"}
+        )
+
+    assert result.is_error is False
+    assert result.content[0].text == (  # type: ignore[union-attr]
+        "Markdown files in docs/ of luigi-project/luigi:\ndocs/faq.md\ndocs/general-settings.md"
+    )
+
+
+async def test_list_documents_reports_an_incomplete_file_list_as_a_tool_error() -> None:
+    async with Client(server_with(readme=git_tree("docs/faq.md", truncated=True))) as client:
+        result = await client.call_tool(
+            "list_documents", {"organization": "luigi-project", "name": "luigi"}
+        )
+
+    assert result.is_error is True
+    assert "incomplete file list" in result.content[0].text  # type: ignore[union-attr]

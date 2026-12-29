@@ -68,6 +68,7 @@ from pm_copilot.ask.service import (
 from pm_copilot.ask.tools import (
     GET_DOCUMENT_TOOL_NAME,
     GET_README_TOOL_NAME,
+    LIST_DOCUMENTS_TOOL_NAME,
     NO_MATCHES,
     SEARCH_DOCS_TOOL_NAME,
     DocumentToolInput,
@@ -236,8 +237,16 @@ def question_message(question: str, documents: Sequence[Document]) -> HumanMessa
     return HumanMessage(build_prompt(question, documents), id=str(uuid4()))
 
 
+DOCUMENT_LIST_PROMPT = (
+    "When the excerpts and the search do not answer a question about a covered repository, "
+    f"list its docs/ files with the {LIST_DOCUMENTS_TOOL_NAME} tool and read the files whose "
+    f"names fit the question with the {GET_DOCUMENT_TOOL_NAME} tool before you say that the "
+    "documentation does not cover it. Not every docs/ file is in the search."
+)
+
+
 def build_agent_system_prompt(libraries: Iterable[Library]) -> str:
-    return f"{build_system_prompt(libraries)}\n\n{TROUBLESHOOTING_PROMPT}"
+    return f"{build_system_prompt(libraries)}\n\n{DOCUMENT_LIST_PROMPT}\n\n{TROUBLESHOOTING_PROMPT}"
 
 
 def build_tools(
@@ -287,6 +296,21 @@ def build_tools(
     async def get_document(organization: Organization, name: str, path: str) -> str:
         try:
             return await readmes.read_document(organization, name, path)
+        except ReadmeUnavailableError as error:
+            raise ToolException(str(error)) from error
+
+    @tool(
+        LIST_DOCUMENTS_TOOL_NAME,
+        description=(
+            "List the markdown files in the docs/ folder of a covered repository, from GitHub. "
+            "Use it to find a file the search does not return, then read it with "
+            f"{GET_DOCUMENT_TOOL_NAME}."
+        ),
+        args_schema=ReadmeToolInput,
+    )
+    async def list_documents(organization: Organization, name: str) -> str:
+        try:
+            return await readmes.list_documents(organization, name)
         except ReadmeUnavailableError as error:
             raise ToolException(str(error)) from error
 
@@ -378,6 +402,7 @@ def build_tools(
         search_docs,
         get_readme,
         get_document,
+        list_documents,
         list_account_content,
         propose_navigation_node,
     ]

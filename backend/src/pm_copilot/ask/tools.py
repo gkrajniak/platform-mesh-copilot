@@ -10,6 +10,7 @@ from pm_copilot.libraries.models import Library, Organization
 
 GET_README_TOOL_NAME = "get_readme"
 GET_DOCUMENT_TOOL_NAME = "get_document"
+LIST_DOCUMENTS_TOOL_NAME = "list_documents"
 SEARCH_DOCS_TOOL_NAME = "search_docs"
 NO_MATCHES = "No documentation matched the query."
 

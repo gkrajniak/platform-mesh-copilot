@@ -11,7 +11,13 @@ import pytest
 from anthropic import AsyncAnthropic
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.outputs import ChatResult
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -244,6 +250,40 @@ async def test_agent_reads_a_docs_file_with_the_get_document_tool() -> None:
 
     tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
     assert tool_result.content == "# Local extension development\n"
+
+
+async def test_agent_lists_the_docs_files_of_a_monorepo_library_relative_to_its_directory() -> None:
+    model = FakeToolCallingModel(
+        responses=[
+            tool_call("list_documents", {"organization": "platform-mesh", "name": "portal-ui-lib"}),
+            AIMessage(content="There is a guide for the generic UI."),
+        ]
+    )
+    tree = {
+        "tree": [
+            {"path": "libs/portal-ui-lib/docs/readme-generic-ui.md", "type": "blob"},
+            {"path": "libs/portal-ui-lib/docs/images", "type": "tree"},
+            {"path": "apps/portal/docs/setup.md", "type": "blob"},
+        ],
+        "truncated": False,
+    }
+
+    await agent(model, FakeSearch(), httpx2.Response(200, json=tree)).ask("Which guides exist?")
+
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert tool_result.content == (
+        "Markdown files in docs/ of platform-mesh/portal-ui-lib:\ndocs/readme-generic-ui.md"
+    )
+
+
+async def test_agent_is_told_to_list_the_docs_files_before_giving_up() -> None:
+    model = FakeToolCallingModel(responses=[AIMessage(content="It is not documented.")])
+
+    await agent(model, FakeSearch()).ask("How do I set the log level?")
+
+    system = model.calls[0][0]
+    assert isinstance(system, SystemMessage)
+    assert "list its docs/ files with the list_documents tool" in str(system.content)
 
 
 async def test_agent_reports_a_path_outside_the_docs_folder_to_the_model() -> None:

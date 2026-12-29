@@ -52,6 +52,7 @@ def test_mcp_endpoint_lists_the_tools_without_a_session(localhost_client: TestCl
         "search_docs",
         "get_readme",
         "get_document",
+        "list_documents",
     ]
     assert tools[3]["annotations"] == {
         "readOnlyHint": True,
