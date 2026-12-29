@@ -109,3 +109,13 @@ def test_labeled_questions_file_is_valid() -> None:
     assert all(
         heading.split(" > ", 1)[0] in repositories for case in cases for heading in case.expected
     )
+
+
+def test_load_cases_skips_questions_without_expected_chunks(tmp_path: Path) -> None:
+    questions = tmp_path / "questions.toml"
+    questions.write_text(
+        '[[questions]]\nquestion = "Covered?"\nexpected = ["a/b > Heading"]\n\n'
+        '[[questions]]\nquestion = "Uncovered?"\nexpected = []\n'
+    )
+
+    assert [case.question for case in load_cases(questions)] == ["Covered?"]

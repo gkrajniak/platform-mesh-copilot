@@ -44,6 +44,7 @@ def load_cases(path: Path) -> list[EvalCase]:
     return [
         EvalCase(question=entry["question"], expected=tuple(entry["expected"]))
         for entry in data["questions"]
+        if entry["expected"]
     ]
 
 

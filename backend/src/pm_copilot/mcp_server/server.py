@@ -78,8 +78,9 @@ def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
         annotations=READS_OWN_DATA,
         description=(
             "List the OpenMFP and Platform Mesh repositories this server covers, "
-            "with organization, name, kind (ui, server, cli, app, micro-frontend or workspace), "
-            "GitHub URL, and the GitHub repository and directory that hold its README."
+            "with organization, name, kind (ui, server, cli, app, micro-frontend, workspace "
+            "or framework), GitHub URL, and the GitHub repository and directory that hold its "
+            "README."
         ),
     )
     def list_libraries() -> list[Library]:

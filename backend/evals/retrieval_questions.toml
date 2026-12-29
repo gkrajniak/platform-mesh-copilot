@@ -343,3 +343,21 @@ facts = [
   "Then hide it from the micro frontend with `LuigiClient.uxManager().hideLoadingIndicator()` when it is ready.",
   "`hideAutomatically` only counts when the loading indicator is enabled.",
 ]
+
+[[questions]]
+question = "How do I turn on rate limiting for the portal server's /rest endpoints?"
+expected = []
+kind = "uncovered"
+facts = [
+  "Says the documentation doesn't describe rate limiting for the portal server.",
+  "Doesn't present a configuration key, environment variable or option for rate limiting as documented.",
+]
+
+[[questions]]
+question = "How do I change the log level of the OpenMFP portal server?"
+expected = []
+kind = "uncovered"
+facts = [
+  "Says the documentation doesn't describe how to set the log level of the portal server.",
+  "Either doesn't mention `logLevel` in `proxy.config.json`, or says it is a setting of the Angular dev server proxy, not of the portal server.",
+]

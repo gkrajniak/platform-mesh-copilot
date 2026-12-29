@@ -75,10 +75,11 @@ def usage(input_tokens: int, output_tokens: int, **details: int) -> UsageMetadat
 def test_every_labeled_question_has_a_kind_and_facts() -> None:
     cases = load_answer_cases(BACKEND_DIR / DEFAULT_QUESTIONS)
 
-    assert len(cases) == 28
+    assert len(cases) == 30
     assert [case.id for case in cases[:2]] == ["q01", "q02"]
-    assert {case.kind for case in cases} == {"docs", "partial", "paraphrase"}
-    assert all(case.facts and case.expected for case in cases)
+    assert {case.kind for case in cases} == {"docs", "partial", "paraphrase", "uncovered"}
+    assert all(case.facts for case in cases)
+    assert all(bool(case.expected) == (case.kind != "uncovered") for case in cases)
 
 
 def test_select_cases_keeps_the_requested_order_and_rejects_unknown_ids() -> None:
