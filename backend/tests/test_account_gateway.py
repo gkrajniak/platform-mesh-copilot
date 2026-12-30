@@ -287,3 +287,65 @@ def test_lists_the_fields_of_the_copilots_own_nodes_for_the_model() -> None:
         '"loading_indicator":null}'
     )
     assert text.splitlines()[3] == "- httpbin: no conditions yet"
+
+
+def test_lists_the_nodes_of_other_content_configurations_read_only_with_all_their_keys() -> None:
+    nodes = [
+        {
+            "pathSegment": "httpbin",
+            "label": "HTTPBin",
+            "url": "https://httpbin.org",
+            "entityType": "main.core_platform-mesh_io_account",
+            "loadingIndicator": {"enabled": False},
+        }
+    ]
+    result = json.dumps({"luigiConfigFragment": {"data": {"nodes": nodes}}})
+    items = [
+        ContentConfigurationSummary(
+            "httpbin",
+            [Condition("Ready", "True")],
+            content="name: httpbin\n",
+            configuration_result=result,
+        )
+    ]
+
+    text = format_content_configurations("root:orgs:sub:a1", items)
+
+    assert text.splitlines()[2] == (
+        '  not created by the copilot, read-only: nodes [{"pathSegment":"httpbin",'
+        '"label":"HTTPBin","url":"https://httpbin.org",'
+        '"entityType":"main.core_platform-mesh_io_account","loadingIndicator":{"enabled":false}}]'
+    )
+
+
+def test_reads_the_nodes_from_the_inline_json_when_the_operator_has_no_result_yet() -> None:
+    content = json.dumps({"luigiConfigFragment": {"data": {"nodes": [{"label": "Docs"}]}}})
+    items = [ContentConfigurationSummary("docs", [], content=content)]
+
+    text = format_content_configurations("root:orgs:sub:a1", items)
+
+    assert (
+        text.splitlines()[2] == '  not created by the copilot, read-only: nodes [{"label":"Docs"}]'
+    )
+
+
+def test_says_when_the_nodes_of_another_content_configuration_cannot_be_read() -> None:
+    items = [ContentConfigurationSummary("yaml-only", [], content="luigiConfigFragment:\n")]
+
+    text = format_content_configurations("root:orgs:sub:a1", items)
+
+    assert text.splitlines()[2] == "  not created by the copilot; its nodes could not be read"
+
+
+async def test_reads_the_operators_configuration_result() -> None:
+    item = {
+        "metadata": {"name": "httpbin", "labels": {}, "generation": 1},
+        "spec": {"inlineConfiguration": {"content": "name: httpbin\n"}},
+        "status": {"conditions": [], "configurationResult": '{"luigiConfigFragment":{}}'},
+    }
+    scripted = ScriptedGateway([listed(item)])
+
+    found = await scripted.gateway().find_content_configuration(ACCESS, "httpbin")
+
+    assert found is not None
+    assert found.configuration_result == '{"luigiConfigFragment":{}}'

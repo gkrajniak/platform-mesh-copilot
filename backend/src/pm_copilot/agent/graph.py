@@ -322,9 +322,11 @@ def build_tools(
         LIST_ACCOUNT_CONTENT_TOOL_NAME,
         description=(
             "List the ContentConfigurations (extra portal navigation nodes and views) of the "
-            "Platform Mesh account the user has open in the portal, with their conditions. "
+            "Platform Mesh account the user has open in the portal, with their conditions "
+            "and their Luigi nodes; nodes the copilot did not create are read-only. "
             "It runs with the user's own permissions. Use it when the user asks what the open "
-            "account contains or before proposing a change to it."
+            "account contains, to compare a node that does not work with one that does, or "
+            "before proposing a change to it."
         ),
     )
     async def list_account_content(runtime: ToolRuntime[AgentContext]) -> str:
