@@ -1,3 +1,4 @@
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -5,7 +6,7 @@ from typing import Any
 import httpx2
 from pydantic import SecretStr
 
-from pm_copilot.account.content import is_copilot_managed, navigation_node_of
+from pm_copilot.account.content import is_copilot_managed, luigi_nodes_of, navigation_node_of
 
 KCP_PATH_PATTERN = re.compile(r"^root:orgs(:[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 KCP_PATH_PLACEHOLDER = "{kcp_path}"
@@ -14,7 +15,7 @@ CONDITION_FIELDS = "conditions { type status reason message observedGeneration }
 CONTENT_CONFIGURATION_FIELDS = (
     "metadata { name labels generation } "
     "spec { inlineConfiguration { content } } "
-    f"status {{ {CONDITION_FIELDS} }}"
+    f"status {{ {CONDITION_FIELDS} configurationResult }}"
 )
 VERSION_TYPENAME = "{ ui_platform_mesh_io { v1alpha1 { __typename } } }"
 QUERY_TYPE_SUFFIX = "Query"
@@ -115,6 +116,7 @@ class ContentConfigurationSummary:
     conditions: list[Condition]
     labels: dict[str, str] = field(default_factory=dict)
     content: str | None = None
+    configuration_result: str | None = None
     generation: int | None = None
 
     def condition(self, condition_type: str) -> Condition | None:
@@ -218,13 +220,15 @@ class AccountGateway:
 
 
 def content_configuration_summary(item: dict[str, Any]) -> ContentConfigurationSummary:
-    conditions = (item.get("status") or {}).get("conditions") or []
+    status = item.get("status") or {}
+    conditions = status.get("conditions") or []
     inline = ((item.get("spec") or {}).get("inlineConfiguration")) or {}
     return ContentConfigurationSummary(
         name=item["metadata"]["name"],
         labels=dict(item["metadata"].get("labels") or {}),
         generation=item["metadata"].get("generation"),
         content=inline.get("content"),
+        configuration_result=status.get("configurationResult"),
         conditions=[
             Condition(
                 type=condition["type"],
@@ -249,8 +253,18 @@ def format_content_configurations(kcp_path: str, items: list[ContentConfiguratio
             for condition in item.conditions
         )
         lines.append(f"- {item.name}: {conditions or 'no conditions yet'}")
-        if is_copilot_managed(item.labels) and (node := navigation_node_of(item.content)):
-            lines.append(
-                f"  created by the copilot, so it may update it: node {node.model_dump_json()}"
-            )
+        if is_copilot_managed(item.labels):
+            if node := navigation_node_of(item.content):
+                lines.append(
+                    f"  created by the copilot, so it may update it: node {node.model_dump_json()}"
+                )
+            continue
+        if not (item.configuration_result or item.content):
+            continue
+        nodes = luigi_nodes_of(item.configuration_result) or luigi_nodes_of(item.content)
+        if nodes is None:
+            lines.append("  not created by the copilot; its nodes could not be read")
+        else:
+            nodes_json = json.dumps(nodes, separators=(",", ":"))
+            lines.append(f"  not created by the copilot, read-only: nodes {nodes_json}")
     return "\n".join(lines)

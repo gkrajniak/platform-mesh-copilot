@@ -90,6 +90,16 @@ def is_copilot_managed(labels: Mapping[str, str]) -> bool:
     return labels.get(MANAGED_BY_LABEL) == MANAGED_BY
 
 
+def luigi_nodes_of(configuration: str | None) -> list[Any] | None:
+    if not configuration:
+        return None
+    try:
+        nodes = json.loads(configuration)["luigiConfigFragment"]["data"]["nodes"]
+    except ValueError, KeyError, TypeError:
+        return None
+    return nodes if isinstance(nodes, list) else None
+
+
 def navigation_node_of(content: str | None) -> NavigationNode | None:
     if not content:
         return None
