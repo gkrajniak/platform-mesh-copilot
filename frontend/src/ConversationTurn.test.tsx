@@ -67,4 +67,15 @@ describe('ConversationTurn', () => {
     expect(html).toContain('aria-label="Proposed change"')
     expect(html).toContain('>Apply</button>')
   })
+
+  it('offers to copy the question', () => {
+    const html = render({
+      id: 1,
+      question: 'How do I build it?',
+      modelName: null,
+      answer: { ...initialAnswer, status: 'streaming' },
+    })
+
+    expect(html).toContain('>Copy prompt</button>')
+  })
 })

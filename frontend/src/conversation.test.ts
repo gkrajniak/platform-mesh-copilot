@@ -15,7 +15,7 @@ function replay(...actions: ConversationAction[]) {
 
 function answered(turnId: number, question: string, text: string): ConversationAction[] {
   return [
-    { type: 'ask', turnId, question },
+    { type: 'ask', chatId: 'chat-1', turnId, question },
     { type: 'answer', turnId, action: { type: 'thread', threadId: THREAD_ID } },
     { type: 'answer', turnId, action: { type: 'delta', text } },
     { type: 'answer', turnId, action: { type: 'done' } },
@@ -24,7 +24,7 @@ function answered(turnId: number, question: string, text: string): ConversationA
 
 describe('conversationReducer', () => {
   it('adds a streaming turn for each question', () => {
-    const state = replay({ type: 'ask', turnId: 1, question: 'What is portal-ui-lib?' })
+    const state = replay({ type: 'ask', chatId: 'chat-1', turnId: 1, question: 'What is portal-ui-lib?' })
 
     expect(state.turns).toEqual([
       {
@@ -48,6 +48,7 @@ describe('conversationReducer', () => {
   it('keeps the name of the model chosen for the question', () => {
     const state = replay({
       type: 'ask',
+      chatId: 'chat-1',
       turnId: 1,
       question: 'What is portal-ui-lib?',
       modelName: 'Claude Sonnet 5.5',
@@ -59,7 +60,7 @@ describe('conversationReducer', () => {
   it('applies answer events only to their own turn', () => {
     const state = replay(
       ...answered(1, 'What is portal-ui-lib?', 'It builds portals.'),
-      { type: 'ask', turnId: 2, question: 'How do I configure it?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 2, question: 'How do I configure it?' },
       { type: 'answer', turnId: 2, action: { type: 'delta', text: 'Set the theme.' } },
     )
 
@@ -71,7 +72,7 @@ describe('conversationReducer', () => {
 
   it('ignores events for a turn that no longer exists', () => {
     const state = replay(
-      { type: 'ask', turnId: 1, question: 'What is portal-ui-lib?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 1, question: 'What is portal-ui-lib?' },
       { type: 'reset' },
       { type: 'answer', turnId: 1, action: { type: 'delta', text: 'late' } },
     )
@@ -89,7 +90,7 @@ describe('threadOf', () => {
   it('continues the thread of a finished answer', () => {
     const state = replay(
       ...answered(1, 'What is portal-ui-lib?', 'It builds portals.'),
-      { type: 'ask', turnId: 2, question: 'And the server lib?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 2, question: 'And the server lib?' },
       { type: 'answer', turnId: 2, action: { type: 'thread', threadId: THREAD_ID } },
       { type: 'answer', turnId: 2, action: { type: 'failed', detail: 'Failed to fetch' } },
     )
@@ -99,7 +100,7 @@ describe('threadOf', () => {
 
   it('continues the thread of an answer stopped after some text', () => {
     const state = replay(
-      { type: 'ask', turnId: 1, question: 'How do I build it?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 1, question: 'How do I build it?' },
       { type: 'answer', turnId: 1, action: { type: 'thread', threadId: THREAD_ID } },
       { type: 'answer', turnId: 1, action: { type: 'delta', text: 'Run npm' } },
       { type: 'answer', turnId: 1, action: { type: 'stopped' } },
@@ -110,17 +111,17 @@ describe('threadOf', () => {
 
   it('starts a new thread when the first answer failed, was stopped without text or is still streaming', () => {
     const failed = replay(
-      { type: 'ask', turnId: 1, question: 'What is portal-ui-lib?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 1, question: 'What is portal-ui-lib?' },
       { type: 'answer', turnId: 1, action: { type: 'thread', threadId: THREAD_ID } },
       { type: 'answer', turnId: 1, action: { type: 'error', detail: 'too many tool calls' } },
     )
     const stoppedEarly = replay(
-      { type: 'ask', turnId: 1, question: 'What is portal-ui-lib?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 1, question: 'What is portal-ui-lib?' },
       { type: 'answer', turnId: 1, action: { type: 'thread', threadId: THREAD_ID } },
       { type: 'answer', turnId: 1, action: { type: 'stopped' } },
     )
     const streaming = replay(
-      { type: 'ask', turnId: 1, question: 'What is portal-ui-lib?' },
+      { type: 'ask', chatId: 'chat-1', turnId: 1, question: 'What is portal-ui-lib?' },
       { type: 'answer', turnId: 1, action: { type: 'thread', threadId: THREAD_ID } },
       { type: 'answer', turnId: 1, action: { type: 'delta', text: 'It' } },
     )
@@ -128,5 +129,23 @@ describe('threadOf', () => {
     expect(threadOf(failed.turns)).toBeNull()
     expect(threadOf(stoppedEarly.turns)).toBeNull()
     expect(threadOf(streaming.turns)).toBeNull()
+  })
+
+  it('keeps the chat id of its first question', () => {
+    const state = replay(
+      { type: 'ask', chatId: 'first', turnId: 1, question: 'One?' },
+      { type: 'ask', chatId: 'second', turnId: 2, question: 'Two?' },
+    )
+
+    expect(state.chatId).toBe('first')
+  })
+
+  it('opens a saved chat and starts without one after a reset', () => {
+    const saved = replay(...answered(1, 'Saved?', 'Yes')).turns
+
+    const opened = replay({ type: 'load', chatId: 'saved', turns: saved })
+    expect(opened).toEqual({ chatId: 'saved', turns: saved })
+    expect(threadOf(opened.turns)).toBe(THREAD_ID)
+    expect(conversationReducer(opened, { type: 'reset' })).toEqual(initialConversation)
   })
 })

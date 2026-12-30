@@ -7,7 +7,7 @@ interface AnswerTextProps {
 
 export function AnswerText({ markdown }: AnswerTextProps) {
   return (
-    <article className="prose prose-slate max-w-none rounded-lg bg-slate-50 p-4">
+    <article className="prose prose-slate max-w-none rounded-lg bg-slate-50 px-2 py-2">
       <Markdown remarkPlugins={[remarkGfm]}>{markdown}</Markdown>
     </article>
   )
