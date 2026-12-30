@@ -38,6 +38,7 @@ from pm_copilot.github.client import GitHubClient
 from pm_copilot.libraries.config import load_libraries
 from pm_copilot.observability import untraced_langfuse
 from pm_copilot.tool_answers import create_client
+from pm_copilot.url_check import create_url_inspector
 
 DEFAULT_QUESTIONS = Path("evals/retrieval_questions.toml")
 DEFAULT_FLOW_DIR = Path("../.claude/hillclimb/agent-answers")
@@ -222,6 +223,7 @@ async def eval_resources(
             model=create_chat_model(settings, agent_client),
             retriever=DocumentChunkRetriever(search=search, k=settings.rag_top_k),
             readmes=ReadmeReader(GitHubClient(github_http, settings.github_token), libraries),
+            url_inspector=create_url_inspector(settings),
             libraries=libraries,
             checkpointer=checkpointer,
             summary_trigger_tokens=settings.conversation_token_budget,

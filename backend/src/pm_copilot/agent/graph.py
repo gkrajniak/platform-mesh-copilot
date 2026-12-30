@@ -80,6 +80,12 @@ from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, PromptCacheTtl, Settin
 from pm_copilot.documents.readme import ReadmeReader, ReadmeUnavailableError
 from pm_copilot.documents.search import SEARCH_ERRORS
 from pm_copilot.libraries.models import Library, Organization
+from pm_copilot.url_check import (
+    InspectUrlInput,
+    UrlInspector,
+    UrlRejectedError,
+    format_page_report,
+)
 
 MAX_MODEL_CALLS = MAX_TOOL_ROUNDS + 1
 THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
@@ -87,6 +93,7 @@ THINKING = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "d
 UNAVAILABLE_STOP_REASONS = ("refusal", "max_tokens")
 SUMMARY_KEEP_TOKENS = 6_000
 LIST_ACCOUNT_CONTENT_TOOL_NAME = "list_account_content"
+INSPECT_URL_TOOL_NAME = "inspect_url"
 NO_ACCOUNT = (
     "No Platform Mesh account is open: the copilot runs outside the portal or the user is "
     "signed out. Ask the user to open the AI Assistant on an account page of the portal."
@@ -107,9 +114,9 @@ TROUBLESHOOTING_PROMPT = (
     "working examples set but the failing setup leaves out. Compare the failing setup with one "
     "that works, such as another node in the account or an example in the documentation, and "
     "go through every difference, missing keys included. Then name the cause the evidence "
-    "points to and what you checked. When a possible cause needs a check your tools cannot "
-    "do, such as the response headers of a URL, say which check and how the user can run it, "
-    "instead of listing generic causes."
+    "points to and what you checked. When a node shows a page wrongly, check its URL with "
+    f"{INSPECT_URL_TOOL_NAME}. When a possible cause needs a check your tools cannot do, say "
+    "which check and how the user can run it, instead of listing generic causes."
 )
 SUMMARY_SOURCE = "summarization"
 SUMMARY_PROMPT = (
@@ -251,7 +258,10 @@ def build_agent_system_prompt(libraries: Iterable[Library]) -> str:
 
 
 def build_tools(
-    retriever: BaseRetriever, readmes: ReadmeReader, account_gateway: AccountGateway | None
+    retriever: BaseRetriever,
+    readmes: ReadmeReader,
+    account_gateway: AccountGateway | None,
+    url_inspector: UrlInspector | None = None,
 ) -> list[BaseTool]:
     readme_input = with_organizations(ReadmeToolInput, readmes.organizations)
     document_input = with_organizations(DocumentToolInput, readmes.organizations)
@@ -404,6 +414,28 @@ def build_tools(
             result += f" {LOADING_INDICATOR_NOTE}"
         return result
 
+    @tool(
+        INSPECT_URL_TOOL_NAME,
+        description=(
+            "Fetch one web page once, read-only, and report its HTTP status, whether its "
+            "X-Frame-Options and Content-Security-Policy frame-ancestors headers let the portal "
+            "show it in an iframe, and whether a script of its HTML loads Luigi Client. It does "
+            "not return the page content. Use it when a portal node shows an empty or refused "
+            "page or a loading indicator that does not go away, and before proposing a node for "
+            "a URL."
+        ),
+        args_schema=InspectUrlInput,
+    )
+    async def inspect_url(url: str) -> str:
+        if url_inspector is None:
+            raise ToolException("Checking URLs is not available")
+        try:
+            return format_page_report(await url_inspector.inspect(url))
+        except UrlRejectedError as error:
+            raise ToolException(str(error)) from error
+        except httpx2.HTTPError as error:
+            raise ToolException(f"The page could not be fetched: {error!r}") from error
+
     tools: list[BaseTool] = [
         search_docs,
         get_readme,
@@ -411,6 +443,7 @@ def build_tools(
         list_documents,
         list_account_content,
         propose_navigation_node,
+        inspect_url,
     ]
     for copilot_tool in tools:
         copilot_tool.handle_tool_error = True
@@ -467,6 +500,7 @@ class CopilotAgent:
         summary_keep_tokens: int = SUMMARY_KEEP_TOKENS,
         model_choices: Mapping[ClaudeModel, BaseChatModel] | None = None,
         account_gateway: AccountGateway | None = None,
+        url_inspector: UrlInspector | None = None,
     ) -> None:
         self._retriever = retriever
         self._langfuse = langfuse
@@ -488,7 +522,7 @@ class CopilotAgent:
         ]
         self._graph = create_agent(
             model,
-            tools=build_tools(retriever, readmes, account_gateway),
+            tools=build_tools(retriever, readmes, account_gateway, url_inspector),
             system_prompt=build_agent_system_prompt(libraries),
             middleware=middleware,
             context_schema=AgentContext,

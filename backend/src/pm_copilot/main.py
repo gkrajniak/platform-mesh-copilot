@@ -26,6 +26,7 @@ from pm_copilot.libraries.repository import InMemoryLibraryRepository
 from pm_copilot.mcp_server.http import create_http_app
 from pm_copilot.mcp_server.server import ServerResources
 from pm_copilot.observability import langchain_callbacks, langfuse_tracing
+from pm_copilot.url_check import create_url_inspector
 
 TRACE_CONTENT: OpenTelemetryOptions = {"traces": {"content_mode": "content"}}
 
@@ -77,6 +78,7 @@ def create_copilot_agent(
         retriever=DocumentChunkRetriever(search=search, k=settings.rag_top_k),
         readmes=ReadmeReader(app.state.github_client, covered_libraries),
         account_gateway=app.state.account_gateway,
+        url_inspector=create_url_inspector(settings),
         libraries=covered_libraries,
         checkpointer=checkpointer,
         summary_trigger_tokens=settings.conversation_token_budget,
