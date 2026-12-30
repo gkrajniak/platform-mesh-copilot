@@ -1,7 +1,5 @@
 from collections.abc import Iterable
 
-from pydantic import HttpUrl
-
 from pm_copilot.libraries.models import Library, LibraryKind, Organization
 
 type LibraryKey = tuple[Organization, str]
@@ -41,78 +39,3 @@ class InMemoryLibraryRepository:
             raise LibraryAlreadyExistsError(library.organization, library.name)
         self._libraries[key] = library
         return library
-
-
-def _github_library(organization: Organization, name: str, kind: LibraryKind) -> Library:
-    return Library(
-        organization=organization,
-        name=name,
-        kind=kind,
-        repository_url=HttpUrl(f"https://github.com/{organization}/{name}"),
-        github_repository=name,
-    )
-
-
-def _monorepo_library(
-    organization: Organization, repository: str, directory: str, kind: LibraryKind
-) -> Library:
-    return Library(
-        organization=organization,
-        name=directory.rsplit("/", 1)[-1],
-        kind=kind,
-        repository_url=HttpUrl(
-            f"https://github.com/{organization}/{repository}/tree/HEAD/{directory}"
-        ),
-        github_repository=repository,
-        directory=directory,
-    )
-
-
-PLATFORM_MESH_UI = "ui"
-LUIGI_DOCUMENTS = (
-    "docs/navigation-parameters-reference.md",
-    "docs/luigi-client-api.md",
-    "docs/general-settings.md",
-)
-
-LUIGI = Library(
-    organization=Organization.LUIGI_PROJECT,
-    name="luigi",
-    kind=LibraryKind.FRAMEWORK,
-    repository_url=HttpUrl("https://github.com/luigi-project/luigi"),
-    github_repository="luigi",
-    documents=LUIGI_DOCUMENTS,
-)
-
-
-KNOWN_LIBRARIES: tuple[Library, ...] = (
-    _github_library(Organization.OPENMFP, "portal-ui-lib", LibraryKind.UI),
-    _github_library(Organization.OPENMFP, "portal-server-lib", LibraryKind.SERVER),
-    _github_library(Organization.OPENMFP, "webcomponents", LibraryKind.UI),
-    _github_library(Organization.OPENMFP, "create-micro-frontend", LibraryKind.CLI),
-    _github_library(Organization.OPENMFP, "portal", LibraryKind.APP),
-    _monorepo_library(
-        Organization.PLATFORM_MESH, PLATFORM_MESH_UI, "libs/portal-ui-lib", LibraryKind.UI
-    ),
-    _monorepo_library(
-        Organization.PLATFORM_MESH, PLATFORM_MESH_UI, "libs/portal-server-lib", LibraryKind.SERVER
-    ),
-    _monorepo_library(Organization.PLATFORM_MESH, PLATFORM_MESH_UI, "apps/portal", LibraryKind.APP),
-    _monorepo_library(
-        Organization.PLATFORM_MESH,
-        PLATFORM_MESH_UI,
-        "apps/generic-resource-ui",
-        LibraryKind.MICRO_FRONTEND,
-    ),
-    _monorepo_library(
-        Organization.PLATFORM_MESH, PLATFORM_MESH_UI, "apps/iam-ui", LibraryKind.MICRO_FRONTEND
-    ),
-    _monorepo_library(
-        Organization.PLATFORM_MESH,
-        PLATFORM_MESH_UI,
-        "apps/marketplace-ui",
-        LibraryKind.MICRO_FRONTEND,
-    ),
-    _github_library(Organization.PLATFORM_MESH, PLATFORM_MESH_UI, LibraryKind.WORKSPACE),
-    LUIGI,
-)

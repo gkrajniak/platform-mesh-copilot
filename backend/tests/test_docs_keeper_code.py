@@ -20,7 +20,7 @@ from pm_copilot.docs_keeper.verify import (
     build_verify_prompt,
     evidence_problems,
 )
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
+from tests.fakes import KNOWN_LIBRARIES
 
 pytestmark = pytest.mark.anyio
 

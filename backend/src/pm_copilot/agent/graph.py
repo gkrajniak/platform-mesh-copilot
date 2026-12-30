@@ -74,6 +74,7 @@ from pm_copilot.ask.tools import (
     DocumentToolInput,
     ReadmeToolInput,
     SearchDocsToolInput,
+    with_organizations,
 )
 from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, PromptCacheTtl, Settings
 from pm_copilot.documents.readme import ReadmeReader, ReadmeUnavailableError
@@ -252,6 +253,9 @@ def build_agent_system_prompt(libraries: Iterable[Library]) -> str:
 def build_tools(
     retriever: BaseRetriever, readmes: ReadmeReader, account_gateway: AccountGateway | None
 ) -> list[BaseTool]:
+    readme_input = with_organizations(ReadmeToolInput, readmes.organizations)
+    document_input = with_organizations(DocumentToolInput, readmes.organizations)
+
     @tool(
         SEARCH_DOCS_TOOL_NAME,
         description=(
@@ -275,7 +279,7 @@ def build_tools(
             "Read the whole README of one covered repository from GitHub, as markdown. "
             "Use it when the excerpts and search_docs do not give enough context."
         ),
-        args_schema=ReadmeToolInput,
+        args_schema=readme_input,
     )
     async def get_readme(organization: Organization, name: str) -> str:
         try:
@@ -291,7 +295,7 @@ def build_tools(
             "rest of that file. The path is the part after organization/name in the excerpt's "
             "source, e.g. docs/readme-local-setup.md."
         ),
-        args_schema=DocumentToolInput,
+        args_schema=document_input,
     )
     async def get_document(organization: Organization, name: str, path: str) -> str:
         try:
@@ -306,7 +310,7 @@ def build_tools(
             "Use it to find a file the search does not return, then read it with "
             f"{GET_DOCUMENT_TOOL_NAME}."
         ),
-        args_schema=ReadmeToolInput,
+        args_schema=readme_input,
     )
     async def list_documents(organization: Organization, name: str) -> str:
         try:

@@ -29,6 +29,10 @@ class ReadmeReader:
         self._github = github
         self._libraries = {(library.organization, library.name): library for library in libraries}
 
+    @property
+    def organizations(self) -> list[str]:
+        return sorted({organization for organization, _ in self._libraries})
+
     async def read(self, organization: Organization, name: str) -> str:
         library = self._library(organization, name)
         return await self._fetch(

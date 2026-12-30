@@ -1,23 +1,18 @@
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, Enum, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from pm_copilot.db.base import Base
-from pm_copilot.libraries.models import Organization
+from pm_copilot.libraries.models import ORGANIZATION_MAX_LENGTH
 
 EMBEDDING_DIMENSIONS = 1024
 SHA256_HEX_LENGTH = 64
 
 
-def organization_type() -> Enum:
-    return Enum(
-        Organization,
-        native_enum=False,
-        length=50,
-        values_callable=lambda members: [member.value for member in members],
-    )
+def organization_type() -> String:
+    return String(ORGANIZATION_MAX_LENGTH)
 
 
 class DocumentSource(Base):
@@ -29,7 +24,7 @@ class DocumentSource(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    organization: Mapped[Organization] = mapped_column(organization_type())
+    organization: Mapped[str] = mapped_column(organization_type())
     repository: Mapped[str] = mapped_column(String(100))
     source_path: Mapped[str] = mapped_column(String(500))
     content_sha256: Mapped[str] = mapped_column(String(SHA256_HEX_LENGTH))
@@ -58,7 +53,7 @@ class DocumentChunk(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    organization: Mapped[Organization] = mapped_column(organization_type())
+    organization: Mapped[str] = mapped_column(organization_type())
     repository: Mapped[str] = mapped_column(String(100))
     source_path: Mapped[str] = mapped_column(String(500))
     chunk_index: Mapped[int]

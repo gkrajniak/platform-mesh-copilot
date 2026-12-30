@@ -8,9 +8,7 @@ from anthropic.types.beta import BetaToolUseBlock
 from pm_copilot.ask.tools import NO_MATCHES, ToolExecutor
 from pm_copilot.documents.search import DocumentSearch
 from pm_copilot.github.client import GitHubClient
-from pm_copilot.libraries.models import Organization
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
-from tests.fakes import FakeSearch, chunk_match, get_document_call, get_readme_call
+from tests.fakes import KNOWN_LIBRARIES, FakeSearch, chunk_match, get_document_call, get_readme_call
 
 pytestmark = pytest.mark.anyio
 
@@ -249,10 +247,17 @@ async def test_get_document_reports_invalid_input_as_error() -> None:
 
 
 async def test_run_reports_invalid_input_as_error() -> None:
-    result = await FakeGitHub().executor().run(get_readme_call("sap", "portal"))
+    result = await FakeGitHub().executor().run(get_readme_call("SAP Corp", "portal"))
 
     assert result.get("is_error") is True
     assert str(result.get("content")).startswith("Invalid input for get_readme")
+
+
+async def test_run_reports_an_organization_the_copilot_does_not_cover() -> None:
+    result = await FakeGitHub().executor().run(get_readme_call("sap", "portal"))
+
+    assert result.get("is_error") is True
+    assert result.get("content") == "'sap/portal' is not a repository the copilot covers"
 
 
 async def test_run_reports_unknown_tool_as_error() -> None:
@@ -287,7 +292,7 @@ async def test_search_docs_returns_matching_excerpts_as_documents() -> None:
                 "portal-server-lib",
                 "Project setup",
                 "npm install",
-                organization=Organization.PLATFORM_MESH,
+                organization="platform-mesh",
             ),
         ]
     )

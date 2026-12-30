@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     conversation_token_budget: PositiveInt = 20_000
 
     github_token: SecretStr | None = None
+    libraries_file: Path | None = None
 
     gateway_url: str = "https://pm.127-0-0-1.sslip.io:31000/gateway/api/clusters/{kcp_path}/graphql"
     gateway_ca_file: Path | None = None

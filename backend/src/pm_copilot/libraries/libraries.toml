@@ -1,0 +1,81 @@
+[[libraries]]
+organization = "openmfp"
+name = "portal-ui-lib"
+kind = "ui"
+
+[[libraries]]
+organization = "openmfp"
+name = "portal-server-lib"
+kind = "server"
+
+[[libraries]]
+organization = "openmfp"
+name = "webcomponents"
+kind = "ui"
+
+[[libraries]]
+organization = "openmfp"
+name = "create-micro-frontend"
+kind = "cli"
+
+[[libraries]]
+organization = "openmfp"
+name = "portal"
+kind = "app"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "portal-ui-lib"
+kind = "ui"
+repository = "ui"
+directory = "libs/portal-ui-lib"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "portal-server-lib"
+kind = "server"
+repository = "ui"
+directory = "libs/portal-server-lib"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "portal"
+kind = "app"
+repository = "ui"
+directory = "apps/portal"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "generic-resource-ui"
+kind = "micro-frontend"
+repository = "ui"
+directory = "apps/generic-resource-ui"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "iam-ui"
+kind = "micro-frontend"
+repository = "ui"
+directory = "apps/iam-ui"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "marketplace-ui"
+kind = "micro-frontend"
+repository = "ui"
+directory = "apps/marketplace-ui"
+
+[[libraries]]
+organization = "platform-mesh"
+name = "ui"
+kind = "workspace"
+
+[[libraries]]
+organization = "luigi-project"
+name = "luigi"
+kind = "framework"
+documents = [
+  "docs/navigation-parameters-reference.md",
+  "docs/luigi-client-api.md",
+  "docs/general-settings.md",
+]

@@ -1,7 +1,8 @@
 from collections.abc import Iterable
+from typing import Any, Literal, cast
 
 from anthropic.types.beta import BetaToolParam, BetaToolResultBlockParam, BetaToolUseBlock
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, create_model
 
 from pm_copilot.documents.readme import ReadmeReader, ReadmeUnavailableError
 from pm_copilot.documents.search import SEARCH_ERRORS, DocumentSearch, format_documentation
@@ -30,6 +31,14 @@ class DocumentToolInput(BaseModel):
     path: str
 
 
+def with_organizations[Input: BaseModel](
+    model: type[Input], organizations: list[str]
+) -> type[Input]:
+    allowed: Any = cast(Any, Literal)[tuple(organizations)]
+    field = Field(description="GitHub organization that owns the repository.")
+    return create_model(model.__name__, __base__=model, organization=(allowed, field))
+
+
 class SearchDocsToolInput(BaseModel):
     query: str = Field(min_length=1)
 
@@ -50,7 +59,7 @@ def build_get_readme_tool(libraries: Iterable[Library]) -> BetaToolParam:
             "properties": {
                 "organization": {
                     "type": "string",
-                    "enum": sorted({library.organization.value for library in libraries}),
+                    "enum": sorted({library.organization for library in libraries}),
                     "description": "GitHub organization that owns the repository.",
                 },
                 "name": {
@@ -82,7 +91,7 @@ def build_get_document_tool(libraries: Iterable[Library]) -> BetaToolParam:
             "properties": {
                 "organization": {
                     "type": "string",
-                    "enum": sorted({library.organization.value for library in libraries}),
+                    "enum": sorted({library.organization for library in libraries}),
                     "description": "GitHub organization that owns the repository.",
                 },
                 "name": {

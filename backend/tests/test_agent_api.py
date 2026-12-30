@@ -27,14 +27,13 @@ from pm_copilot.api.dependencies import get_account_gateway, get_copilot_agent
 from pm_copilot.ask.models import TextDelta
 from pm_copilot.ask.service import AnswerUnavailableError
 from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, Settings, get_settings
-from pm_copilot.libraries.models import Organization
 from tests.fakes import chunk_match, parse_events
 
 BUILD = chunk_match(
     "portal-server-lib",
     "Portal Server Library > Build",
     "npm run build",
-    organization=Organization.PLATFORM_MESH,
+    organization="platform-mesh",
     chunk_index=2,
     distance=0.519,
 )

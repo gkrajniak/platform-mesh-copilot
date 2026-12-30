@@ -9,10 +9,8 @@ from mcp.server import MCPServer
 from pm_copilot.documents.readme import ReadmeReader
 from pm_copilot.documents.search import DocumentSearch
 from pm_copilot.github.client import GitHubClient
-from pm_copilot.libraries.models import Organization
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
 from pm_copilot.mcp_server.server import ServerResources, create_server
-from tests.fakes import FakeSearch, chunk_match
+from tests.fakes import KNOWN_LIBRARIES, FakeSearch, chunk_match
 
 pytestmark = pytest.mark.anyio
 
@@ -31,7 +29,7 @@ def server_with(
         search=cast(DocumentSearch, search or FakeSearch()),
         top_k=8,
     )
-    return create_server(lambda: nullcontext(resources))
+    return create_server(lambda: nullcontext(resources), KNOWN_LIBRARIES)
 
 
 async def test_server_describes_itself_and_lists_its_tools() -> None:
@@ -104,7 +102,7 @@ async def test_search_docs_returns_excerpts_with_heading_and_distance() -> None:
                 "portal-server-lib",
                 "Build",
                 "npm run build",
-                organization=Organization.PLATFORM_MESH,
+                organization="platform-mesh",
                 chunk_index=2,
                 distance=0.519,
             )
@@ -240,3 +238,18 @@ async def test_list_documents_reports_an_incomplete_file_list_as_a_tool_error() 
 
     assert result.is_error is True
     assert "incomplete file list" in result.content[0].text  # type: ignore[union-attr]
+
+
+async def test_tools_offer_the_organizations_of_the_covered_libraries() -> None:
+    async with Client(server_with()) as client:
+        tools = (await client.list_tools()).tools
+
+    enums = {
+        tool.name: tool.input_schema["properties"]["organization"]["enum"]
+        for tool in tools
+        if "organization" in tool.input_schema.get("properties", {})
+    }
+    assert enums == {
+        name: ["luigi-project", "openmfp", "platform-mesh"]
+        for name in ("get_readme", "get_document", "list_documents")
+    }

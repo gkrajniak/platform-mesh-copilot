@@ -20,10 +20,9 @@ from pm_copilot.documents.embeddings import create_embedder
 from pm_copilot.documents.readme import ReadmeReader
 from pm_copilot.documents.search import DocumentSearch
 from pm_copilot.github.client import GitHubClient
-from pm_copilot.libraries.repository import (
-    KNOWN_LIBRARIES,
-    InMemoryLibraryRepository,
-)
+from pm_copilot.libraries.config import load_libraries
+from pm_copilot.libraries.models import Library
+from pm_copilot.libraries.repository import InMemoryLibraryRepository
 from pm_copilot.mcp_server.http import create_http_app
 from pm_copilot.mcp_server.server import ServerResources
 from pm_copilot.observability import langchain_callbacks, langfuse_tracing
@@ -54,16 +53,21 @@ def gateway_tls(settings: Settings) -> ssl.SSLContext | bool:
     return ssl.create_default_context(cafile=settings.gateway_ca_file)
 
 
-def mcp_resources(app: FastAPI, settings: Settings) -> ServerResources:
+def mcp_resources(
+    app: FastAPI, settings: Settings, covered_libraries: tuple[Library, ...]
+) -> ServerResources:
     return ServerResources(
-        readmes=ReadmeReader(app.state.github_client, KNOWN_LIBRARIES),
+        readmes=ReadmeReader(app.state.github_client, covered_libraries),
         search=DocumentSearch(app.state.embedder, app.state.session_factory),
         top_k=settings.rag_top_k,
     )
 
 
 def create_copilot_agent(
-    app: FastAPI, settings: Settings, checkpointer: BaseCheckpointSaver[Any]
+    app: FastAPI,
+    settings: Settings,
+    covered_libraries: tuple[Library, ...],
+    checkpointer: BaseCheckpointSaver[Any],
 ) -> CopilotAgent:
     search = DocumentSearch(app.state.embedder, app.state.session_factory)
     models = create_chat_models(settings, app.state.anthropic_client)
@@ -71,9 +75,9 @@ def create_copilot_agent(
         model=models[settings.anthropic_model],
         model_choices=models,
         retriever=DocumentChunkRetriever(search=search, k=settings.rag_top_k),
-        readmes=ReadmeReader(app.state.github_client, KNOWN_LIBRARIES),
+        readmes=ReadmeReader(app.state.github_client, covered_libraries),
         account_gateway=app.state.account_gateway,
-        libraries=KNOWN_LIBRARIES,
+        libraries=covered_libraries,
         checkpointer=checkpointer,
         summary_trigger_tokens=settings.conversation_token_budget,
         prompt_cache_ttl=settings.prompt_cache_ttl,
@@ -84,7 +88,10 @@ def create_copilot_agent(
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    mcp_app = create_http_app(lambda: nullcontext(mcp_resources(app, settings)))
+    covered_libraries = load_libraries(settings.libraries_file)
+    mcp_app = create_http_app(
+        lambda: nullcontext(mcp_resources(app, settings, covered_libraries)), covered_libraries
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -102,12 +109,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.account_gateway = AccountGateway(gateway_http, settings.gateway_url)
                 app.state.session_factory = session_factory
                 app.state.embedder = create_embedder(settings)
-                app.state.copilot_agent = create_copilot_agent(app, settings, checkpointer)
+                app.state.copilot_agent = create_copilot_agent(
+                    app, settings, covered_libraries, checkpointer
+                )
                 async with mcp_app.router.lifespan_context(mcp_app):
                     yield
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
-    app.state.library_repository = InMemoryLibraryRepository(KNOWN_LIBRARIES)
+    app.state.library_repository = InMemoryLibraryRepository(covered_libraries)
 
     app.add_middleware(
         CORSMiddleware,

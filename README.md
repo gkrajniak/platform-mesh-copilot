@@ -98,6 +98,7 @@ The backend reads environment variables with the prefix `PM_COPILOT_`, or the sa
 | `PM_COPILOT_VOYAGE_MODEL` | `voyage-4` | Embedding model (1024 dimensions) |
 | `PM_COPILOT_RAG_TOP_K` | `14` | Chunks retrieved per question and per `search_docs` call |
 | `PM_COPILOT_CONVERSATION_TOKEN_BUDGET` | `20000` | Input tokens for system prompt, tools, history and question in `/ask`, above which the oldest exchanges are dropped; in `/agent/ask`, the size of a thread above which its older messages are summarized |
+| `PM_COPILOT_LIBRARIES_FILE` | the bundled `libraries.toml` | TOML file with the covered libraries, read at startup; see [Covered libraries](#covered-libraries) |
 | `PM_COPILOT_GITHUB_TOKEN` | none | GitHub token for ingest, `get_readme`, `get_document` and `list_documents`; without it GitHub allows 60 requests per hour, with it 5,000. A fine-grained token with read-only access to public repositories is enough |
 | `PM_COPILOT_GATEWAY_URL` | `https://pm.127-0-0-1.sslip.io:31000/gateway/api/clusters/{kcp_path}/graphql` | The Kubernetes GraphQL gateway of Platform Mesh; `{kcp_path}` becomes the workspace of the account open in the portal. The backend calls it with the user's own token, never with an admin kubeconfig |
 | `PM_COPILOT_GATEWAY_CA_FILE` | none | CA certificate for the gateway's TLS, for example `../../platform-mesh/contrib/tilt/.secret/ca.crt` for the local Tilt cluster |
@@ -199,7 +200,7 @@ Summarizing edits the thread, and that matters for Claude's thinking blocks. The
 
 ## Documentation ingestion
 
-`ingest` fetches the README of every covered library and every `.md` file under the `docs/` folder of the library's directory (so `libs/portal-ui-lib/docs/` belongs to `platform-mesh/portal-ui-lib` and the root `docs/` of `platform-mesh/ui` to the `ui` workspace). Each file is one source: it is split by headings, embedded with Voyage and stored. HTML comments (`<!-- … -->`) are left out, because GitHub doesn't show them: Luigi's docs use them for their website, such as `<!-- meta {"node": {"label": "General settings"}} meta -->`, and those chunks ranked high for any question that mentions Luigi. Comments inside code blocks stay. Measured when `luigi-client-api.md` and `general-settings.md` were added (+126 chunks, 921 in total): with the comments, the chunk that answers "Where do the Luigi files come from in my build output?" fell from rank 2 to 6; without them it is at 3, and every other question kept its rank. The chunks of a `docs/` file start with the file in their heading path, for example `openmfp/portal-ui-lib > docs/readme-luigi-context.md > Luigi Context`; README chunks keep `openmfp/portal-ui-lib > …`. A library can instead list the files to ingest (`documents` in `libraries/repository.py`); then only those are read, without the README or the rest of `docs/`, as for `luigi-project/luigi`. A file whose content (SHA-256) and embedding model did not change since the last run is skipped, and a file that is gone from GitHub is removed. All files of a library are downloaded before anything is stored, so a failed download changes nothing.
+`ingest` fetches the README of every covered library and every `.md` file under the `docs/` folder of the library's directory (so `libs/portal-ui-lib/docs/` belongs to `platform-mesh/portal-ui-lib` and the root `docs/` of `platform-mesh/ui` to the `ui` workspace). Each file is one source: it is split by headings, embedded with Voyage and stored. HTML comments (`<!-- … -->`) are left out, because GitHub doesn't show them: Luigi's docs use them for their website, such as `<!-- meta {"node": {"label": "General settings"}} meta -->`, and those chunks ranked high for any question that mentions Luigi. Comments inside code blocks stay. Measured when `luigi-client-api.md` and `general-settings.md` were added (+126 chunks, 921 in total): with the comments, the chunk that answers "Where do the Luigi files come from in my build output?" fell from rank 2 to 6; without them it is at 3, and every other question kept its rank. The chunks of a `docs/` file start with the file in their heading path, for example `openmfp/portal-ui-lib > docs/readme-luigi-context.md > Luigi Context`; README chunks keep `openmfp/portal-ui-lib > …`. A library can instead list the files to ingest (`documents` in the [libraries file](#covered-libraries)); then only those are read, without the README or the rest of `docs/`, as for `luigi-project/luigi`. A file whose content (SHA-256) and embedding model did not change since the last run is skipped, and a file that is gone from GitHub is removed. All files of a library are downloaded before anything is stored, so a failed download changes nothing.
 
 An ingest makes one request per README, one file list per library and one request per `docs/` file, about 50 in all: without `PM_COPILOT_GITHUB_TOKEN`, GitHub's limit of 60 requests per hour allows about one run per hour.
 
@@ -210,6 +211,31 @@ uv run python -m pm_copilot.ingest --force        # re-ingest everything, e.g. a
 ```
 
 It exits with 1 if a library failed; the others are still ingested.
+
+### Covered libraries
+
+The covered libraries come from a TOML file, not from code: `backend/src/pm_copilot/libraries/libraries.toml` is shipped with the package, and `PM_COPILOT_LIBRARIES_FILE` points to another file, for example a Kubernetes ConfigMap mounted into the pod. One entry per library:
+
+```toml
+[[libraries]]
+organization = "platform-mesh"   # GitHub organization
+name = "portal-ui-lib"           # name in the copilot; organization/name is unique
+kind = "ui"                      # ui, server, cli, app, micro-frontend, workspace or framework
+repository = "ui"                # GitHub repository; defaults to name
+directory = "libs/portal-ui-lib" # folder in a monorepo; defaults to the repository root
+documents = []                   # only these files instead of the README and docs/
+```
+
+The GitHub URL is derived from these fields. The file is checked at startup: an unknown key, a kind that doesn't exist, a name that isn't lowercase with dashes, or a library listed twice stops the app, `ingest`, the MCP server and the evals with the file and the reason. A new organization needs no code change: the tools offer the organizations of the file, and the database stores them as text.
+
+Who reads the file, and what a change needs:
+
+| Reader | When | After a change |
+|---|---|---|
+| `ingest` | every run | run `ingest` again, so the index has the new files; nothing changes in answers before that |
+| API and MCP server | at startup (system prompt, tool inputs, `GET /libraries`) | restart, when a library or organization is added, removed or renamed |
+| evals and docs keeper | every run | nothing |
+
 
 ### Retrieval eval
 

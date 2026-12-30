@@ -45,10 +45,8 @@ from pm_copilot.config import CLAUDE_MODELS, ClaudeModel, PromptCacheTtl, Settin
 from pm_copilot.documents.readme import ReadmeReader
 from pm_copilot.documents.repository import ChunkMatch
 from pm_copilot.github.client import GitHubClient
-from pm_copilot.libraries.models import Organization
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
 from pm_copilot.observability import untraced_langfuse
-from tests.fakes import FakeSearch, LangfuseSpans, chunk_match
+from tests.fakes import KNOWN_LIBRARIES, FakeSearch, LangfuseSpans, chunk_match
 
 pytestmark = pytest.mark.anyio
 
@@ -216,7 +214,7 @@ async def test_agent_reports_tool_errors_to_the_model_and_continues() -> None:
 async def test_agent_reads_a_readme_with_the_get_readme_tool() -> None:
     model = FakeToolCallingModel(
         responses=[
-            tool_call("get_readme", {"organization": Organization.PLATFORM_MESH, "name": "portal"}),
+            tool_call("get_readme", {"organization": "platform-mesh", "name": "portal"}),
             AIMessage(content="It is the Platform Mesh portal."),
         ]
     )
@@ -235,7 +233,7 @@ async def test_agent_reads_a_docs_file_with_the_get_document_tool() -> None:
             tool_call(
                 "get_document",
                 {
-                    "organization": Organization.OPENMFP,
+                    "organization": "openmfp",
                     "name": "portal-ui-lib",
                     "path": "docs/readme-local-setup.md",
                 },

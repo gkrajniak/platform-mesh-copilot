@@ -35,7 +35,7 @@ from pm_copilot.documents.search import SEARCH_ERRORS, DocumentSearch
 from pm_copilot.evals.answer_judge import AnswerJudge, JudgeError, explain, grade
 from pm_copilot.evals.cost import usage_cost_usd
 from pm_copilot.github.client import GitHubClient
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
+from pm_copilot.libraries.config import load_libraries
 from pm_copilot.observability import untraced_langfuse
 from pm_copilot.tool_answers import create_client
 
@@ -210,6 +210,7 @@ async def eval_resources(
         httpx2.AsyncClient() as github_http,
         database_sessions(settings) as session_factory,
     ):
+        libraries = load_libraries(settings.libraries_file)
         headings = {heading for case in cases for heading in case.expected}
         sections = await load_sections(session_factory, headings)
         missing = sorted(headings - set(sections))
@@ -220,8 +221,8 @@ async def eval_resources(
         agent = CopilotAgent(
             model=create_chat_model(settings, agent_client),
             retriever=DocumentChunkRetriever(search=search, k=settings.rag_top_k),
-            readmes=ReadmeReader(GitHubClient(github_http, settings.github_token), KNOWN_LIBRARIES),
-            libraries=KNOWN_LIBRARIES,
+            readmes=ReadmeReader(GitHubClient(github_http, settings.github_token), libraries),
+            libraries=libraries,
             checkpointer=checkpointer,
             summary_trigger_tokens=settings.conversation_token_budget,
             prompt_cache_ttl=settings.prompt_cache_ttl,
@@ -233,7 +234,7 @@ async def eval_resources(
             checkpointer=checkpointer,
             judge=AnswerJudge(judge_client, settings.judge_model),
             sections=sections,
-            system_prompt=build_system_prompt(KNOWN_LIBRARIES),
+            system_prompt=build_system_prompt(libraries),
             agent_model=settings.anthropic_model,
         )
 

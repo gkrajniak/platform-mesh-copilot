@@ -22,7 +22,7 @@ from pm_copilot.github.client import (
 )
 from pm_copilot.ingest import parse_args
 from pm_copilot.libraries.models import Library
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
+from tests.fakes import KNOWN_LIBRARIES
 
 pytestmark = pytest.mark.anyio
 

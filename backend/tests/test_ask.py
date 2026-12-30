@@ -14,7 +14,6 @@ from pm_copilot.ask.conversation import REWRITE_SYSTEM_PROMPT
 from pm_copilot.ask.models import Answer, StandaloneQuestion
 from pm_copilot.ask.service import MAX_TOOL_ROUNDS
 from pm_copilot.config import Settings
-from pm_copilot.libraries.models import Organization
 from tests.fakes import (
     STANDALONE_QUESTION,
     FakeClient,
@@ -31,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("fake_search")
 
 ANSWER = Answer(
     answer="Use portal-ui-lib to bootstrap the portal shell.",
-    organization=Organization.OPENMFP,
+    organization="openmfp",
     confidence="medium",
 )
 
