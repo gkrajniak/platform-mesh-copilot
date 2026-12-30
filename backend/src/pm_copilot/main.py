@@ -1,6 +1,7 @@
 import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, nullcontext
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -10,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from pm_copilot.account.gateway import AccountGateway
+from pm_copilot.account.portal_view import PortalContentView
 from pm_copilot.agent.checkpoints import postgres_checkpoints
 from pm_copilot.agent.graph import CopilotAgent, create_chat_models
 from pm_copilot.agent.retriever import DocumentChunkRetriever
@@ -48,10 +50,10 @@ def create_anthropic_client(settings: Settings) -> AsyncAnthropic:
     )
 
 
-def gateway_tls(settings: Settings) -> ssl.SSLContext | bool:
-    if settings.gateway_ca_file is None:
+def ca_tls(ca_file: Path | None) -> ssl.SSLContext | bool:
+    if ca_file is None:
         return True
-    return ssl.create_default_context(cafile=settings.gateway_ca_file)
+    return ssl.create_default_context(cafile=ca_file)
 
 
 def mcp_resources(
@@ -78,6 +80,7 @@ def create_copilot_agent(
         retriever=DocumentChunkRetriever(search=search, k=settings.rag_top_k),
         readmes=ReadmeReader(app.state.github_client, covered_libraries),
         account_gateway=app.state.account_gateway,
+        portal_view=app.state.portal_view,
         url_inspector=create_url_inspector(settings),
         libraries=covered_libraries,
         checkpointer=checkpointer,
@@ -101,7 +104,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with (
                 create_anthropic_client(settings) as anthropic_client,
                 httpx2.AsyncClient() as github_http,
-                httpx2.AsyncClient(verify=gateway_tls(settings)) as gateway_http,
+                httpx2.AsyncClient(verify=ca_tls(settings.gateway_ca_file)) as gateway_http,
+                httpx2.AsyncClient(verify=ca_tls(settings.kcp_ca_file)) as kcp_http,
                 database_sessions(settings) as session_factory,
                 postgres_checkpoints(settings.database_url) as checkpointer,
             ):
@@ -109,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.anthropic_client = anthropic_client
                 app.state.github_client = GitHubClient(github_http, settings.github_token)
                 app.state.account_gateway = AccountGateway(gateway_http, settings.gateway_url)
+                app.state.portal_view = PortalContentView(kcp_http, settings.kcp_url)
                 app.state.session_factory = session_factory
                 app.state.embedder = create_embedder(settings)
                 app.state.copilot_agent = create_copilot_agent(

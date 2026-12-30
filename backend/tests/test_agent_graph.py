@@ -25,6 +25,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import Field, PostgresDsn, SecretStr
 
 from pm_copilot.account.gateway import AccountAccess, AccountGateway
+from pm_copilot.account.portal_view import PortalContentView
 from pm_copilot.agent.checkpoints import postgres_checkpoints
 from pm_copilot.agent.graph import (
     TROUBLESHOOTING_PROMPT,
@@ -84,6 +85,7 @@ def agent(
     model_choices: dict[ClaudeModel, FakeToolCallingModel] | None = None,
     gateway: httpx2.MockTransport | None = None,
     url_inspector: UrlInspector | None = None,
+    portal_view: PortalContentView | None = None,
 ) -> CopilotAgent:
     served = readme or httpx2.Response(200, text="# Portal\n")
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: served))
@@ -102,6 +104,7 @@ def agent(
         model_choices=model_choices,
         account_gateway=AccountGateway(gateway_http, GATEWAY_URL),
         url_inspector=url_inspector,
+        portal_view=portal_view,
     )
 
 
@@ -1299,3 +1302,46 @@ async def test_agent_reports_a_url_it_does_not_check() -> None:
     tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
     assert tool_result.status == "error"
     assert "Only https URLs can be checked" in str(tool_result.content)
+
+
+async def test_agent_lists_the_nodes_the_portal_adds_from_the_organization() -> None:
+    gateway = FakeAccountGateway()
+    model = list_account_content_then("hello-node comes from the organization.")
+    organization_item = {
+        "metadata": {"name": "copilot-hello-node", "labels": {}},
+        "status": {
+            "configurationResult": json.dumps(
+                {
+                    "luigiConfigFragment": {
+                        "data": {
+                            "nodes": [
+                                {
+                                    "pathSegment": "hello-node",
+                                    "entityType": "main.core_platform-mesh_io_account",
+                                }
+                            ]
+                        }
+                    }
+                }
+            )
+        },
+    }
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        if "/clusters/root:orgs:sub/" in request.url.path:
+            return httpx2.Response(200, json={"items": [organization_item]})
+        return httpx2.Response(200, json={"items": []})
+
+    view = PortalContentView(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(handle)), "https://kcp"
+    )
+    await agent(model, FakeSearch(), gateway=gateway.transport(), portal_view=view).ask(
+        "Why does my /hello-node show a spinner?", account=ACCOUNT
+    )
+
+    tool_result = next(m for m in model.calls[1] if isinstance(m, ToolMessage))
+    assert str(tool_result.content).startswith(
+        "ContentConfigurations in the workspace root:orgs:sub:a1:\n- httpbin: no conditions yet\n"
+        "The portal also shows these nodes"
+    )
+    assert "- copilot-hello-node (in the organization root:orgs:sub" in str(tool_result.content)
