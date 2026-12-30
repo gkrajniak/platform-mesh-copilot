@@ -102,7 +102,7 @@ def test_report_lists_ranks_and_coverage() -> None:
 def test_labeled_questions_file_is_valid() -> None:
     cases = load_cases(BACKEND_DIR / DEFAULT_QUESTIONS)
 
-    assert len(cases) == 28
+    assert len(cases) == 30
     assert all(case.question and case.expected for case in cases)
     assert len({case.question for case in cases}) == len(cases)
     repositories = {f"{library.organization}/{library.name}" for library in KNOWN_LIBRARIES}

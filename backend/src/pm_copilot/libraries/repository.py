@@ -69,7 +69,11 @@ def _monorepo_library(
 
 
 PLATFORM_MESH_UI = "ui"
-LUIGI_NAVIGATION_REFERENCE = "docs/navigation-parameters-reference.md"
+LUIGI_DOCUMENTS = (
+    "docs/navigation-parameters-reference.md",
+    "docs/luigi-client-api.md",
+    "docs/general-settings.md",
+)
 
 LUIGI = Library(
     organization=Organization.LUIGI_PROJECT,
@@ -77,7 +81,7 @@ LUIGI = Library(
     kind=LibraryKind.FRAMEWORK,
     repository_url=HttpUrl("https://github.com/luigi-project/luigi"),
     github_repository="luigi",
-    documents=(LUIGI_NAVIGATION_REFERENCE,),
+    documents=LUIGI_DOCUMENTS,
 )
 
 

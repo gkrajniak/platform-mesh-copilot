@@ -270,9 +270,11 @@ async def test_ingest_library_reads_only_the_listed_documents_of_a_library(setup
         "docs/general-settings.md": httpx2.Response(200, text="# General settings\n"),
     }
 
-    result = await setup.ingest_library(
-        library=known_library("luigi-project", "luigi"), files=files
+    luigi = known_library("luigi-project", "luigi").model_copy(
+        update={"documents": ("docs/navigation-parameters-reference.md",)}
     )
+
+    result = await setup.ingest_library(library=luigi, files=files)
 
     assert result == LibraryIngestionResult(
         sources={
