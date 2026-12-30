@@ -361,3 +361,28 @@ facts = [
   "Says the documentation doesn't describe how to set the log level of the portal server.",
   "Either doesn't mention `logLevel` in `proxy.config.json`, or says it is a setting of the Angular dev server proxy, not of the portal server.",
 ]
+
+[[questions]]
+question = "In a Luigi micro frontend, how do I warn the user about unsaved changes before they navigate away?"
+expected = [
+  "luigi-project/luigi > docs/luigi-client-api.md > Luigi Client > uxManager&nbsp; > setDirtyStatus&nbsp;",
+]
+kind = "docs"
+facts = [
+  "Call `LuigiClient.uxManager().setDirtyStatus(true)` while the view has unsaved changes, so Luigi can prevent navigation away from it.",
+  "`setDirtyStatus` takes a boolean `isDirty` that says whether the current view has unsaved changes.",
+  "When the micro frontend navigates by itself with `withoutSync()`, for example with the Angular router, it handles the dirty state itself and asks with `uxManager().showConfirmationModal(settings)`.",
+]
+
+[[questions]]
+question = "How do I set the title and the logo in the Luigi header?"
+expected = [
+  "luigi-project/luigi > docs/general-settings.md > General settings > General parameters > header.title",
+  "luigi-project/luigi > docs/general-settings.md > General settings > General parameters > header.logo",
+]
+kind = "docs"
+facts = [
+  "Set `title` and `logo` in the `header` object of Luigi's general settings.",
+  "The logo has a fixed height of 28px.",
+  "`header` can be an object, a function or a Promise.",
+]

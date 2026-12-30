@@ -193,7 +193,7 @@ def test_create_library_validates_payload(client: TestClient) -> None:
     }
 
 
-def test_luigi_is_covered_through_its_navigation_parameters_reference_only(
+def test_luigi_is_covered_through_its_listed_documents_only(
     client: TestClient,
 ) -> None:
     response = client.get("/libraries", params={"kind": "framework"})
@@ -207,6 +207,10 @@ def test_luigi_is_covered_through_its_navigation_parameters_reference_only(
             "repository_url": "https://github.com/luigi-project/luigi",
             "github_repository": "luigi",
             "directory": "",
-            "documents": ["docs/navigation-parameters-reference.md"],
+            "documents": [
+                "docs/navigation-parameters-reference.md",
+                "docs/luigi-client-api.md",
+                "docs/general-settings.md",
+            ],
         }
     ]
