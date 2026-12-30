@@ -63,8 +63,17 @@ def test_list_libraries_rejects_unknown_kind(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_list_libraries_rejects_unknown_organization(client: TestClient) -> None:
+def test_list_libraries_returns_nothing_for_an_organization_without_libraries(
+    client: TestClient,
+) -> None:
     response = client.get("/libraries", params={"organization": "unknown-org"})
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_libraries_rejects_an_organization_that_is_not_a_slug(client: TestClient) -> None:
+    response = client.get("/libraries", params={"organization": "Not An Org"})
 
     assert response.status_code == 422
 
@@ -172,7 +181,7 @@ def test_create_library_allows_same_name_in_other_organization(client: TestClien
 
 def test_create_library_validates_payload(client: TestClient) -> None:
     payload = {
-        "organization": "unknown-org",
+        "organization": "Not An Org",
         "name": "Not A Slug",
         "kind": "ui",
         "repository_url": "not-a-url",

@@ -22,16 +22,16 @@ from pm_copilot.documents.chunking import split_markdown
 from pm_copilot.documents.ingestion import fetch_library_documents, source_title
 from pm_copilot.evals.cost import usage_cost_usd
 from pm_copilot.github.client import GitHubClient
+from pm_copilot.libraries.config import load_libraries
 from pm_copilot.libraries.models import Library
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
 from pm_copilot.tool_answers import create_client
 
 
-def find_library(key: str) -> Library:
-    for library in KNOWN_LIBRARIES:
+def find_library(key: str, libraries: Sequence[Library]) -> Library:
+    for library in libraries:
         if f"{library.organization}/{library.name}" == key:
             return library
-    known = ", ".join(f"{library.organization}/{library.name}" for library in KNOWN_LIBRARIES)
+    known = ", ".join(f"{library.organization}/{library.name}" for library in libraries)
     raise SystemExit(f"Unknown library '{key}'. Known libraries: {known}")
 
 
@@ -203,7 +203,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     settings = get_settings()
-    library = find_library(args.library)
+    library = find_library(args.library, load_libraries(settings.libraries_file))
     model = args.model or settings.anthropic_model
     if args.command == "review":
         report = asyncio.run(review_library(settings, library, model, proxy=args.proxy))

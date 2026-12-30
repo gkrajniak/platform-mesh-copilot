@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -8,7 +8,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from pm_copilot.config import Settings
 from pm_copilot.db.session import database_sessions
@@ -18,7 +18,6 @@ from pm_copilot.documents.readme import ReadmeReader, ReadmeUnavailableError
 from pm_copilot.documents.search import SEARCH_ERRORS, DocumentSearch
 from pm_copilot.github.client import GitHubClient
 from pm_copilot.libraries.models import Library, Organization
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
 
 SERVER_NAME = "platform-mesh-copilot"
 READS_OWN_DATA = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
@@ -55,16 +54,27 @@ class DocumentExcerpt(BaseModel):
 
 
 @asynccontextmanager
-async def connect_resources(settings: Settings) -> AsyncIterator[ServerResources]:
+async def connect_resources(
+    settings: Settings, libraries: Iterable[Library]
+) -> AsyncIterator[ServerResources]:
     async with httpx2.AsyncClient() as http, database_sessions(settings) as session_factory:
         yield ServerResources(
-            readmes=ReadmeReader(GitHubClient(http, settings.github_token), KNOWN_LIBRARIES),
+            readmes=ReadmeReader(GitHubClient(http, settings.github_token), libraries),
             search=DocumentSearch(create_embedder(settings), session_factory),
             top_k=settings.rag_top_k,
         )
 
 
-def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
+def create_server(
+    resources: ResourcesFactory, libraries: Iterable[Library]
+) -> MCPServer[ServerResources]:
+    libraries = tuple(libraries)
+    organizations: list[JsonValue] = list(sorted({library.organization for library in libraries}))
+    organization_field = Field(
+        description="GitHub organization that owns the repository.",
+        json_schema_extra={"enum": organizations},
+    )
+
     @asynccontextmanager
     async def lifespan(server: MCPServer[ServerResources]) -> AsyncIterator[ServerResources]:
         async with resources() as connected:
@@ -85,7 +95,7 @@ def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
         ),
     )
     def list_libraries() -> list[Library]:
-        return list(KNOWN_LIBRARIES)
+        return list(libraries)
 
     @server.tool(
         title="Search the documentation",
@@ -130,7 +140,7 @@ def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
         ),
     )
     async def get_readme(
-        organization: Organization,
+        organization: Annotated[Organization, organization_field],
         name: Annotated[str, Field(description="Repository name, e.g. portal-ui-lib.")],
         ctx: Context[ServerResources, Any],
     ) -> str:
@@ -149,7 +159,7 @@ def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
         ),
     )
     async def get_document(
-        organization: Organization,
+        organization: Annotated[Organization, organization_field],
         name: Annotated[str, Field(description="Repository name, e.g. portal-ui-lib.")],
         path: Annotated[
             str,
@@ -174,7 +184,7 @@ def create_server(resources: ResourcesFactory) -> MCPServer[ServerResources]:
         ),
     )
     async def list_documents(
-        organization: Organization,
+        organization: Annotated[Organization, organization_field],
         name: Annotated[str, Field(description="Repository name, e.g. luigi.")],
         ctx: Context[ServerResources, Any],
     ) -> str:

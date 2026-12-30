@@ -9,12 +9,11 @@ from pm_copilot.documents.repository import (
     SourceFingerprint,
     SourceKey,
 )
-from pm_copilot.libraries.models import Organization
 
 pytestmark = pytest.mark.anyio
 
-UI_README = SourceKey(Organization.OPENMFP, "portal-ui-lib", "README")
-MESH_UI_README = SourceKey(Organization.PLATFORM_MESH, "portal-ui-lib", "README")
+UI_README = SourceKey("openmfp", "portal-ui-lib", "README")
+MESH_UI_README = SourceKey("platform-mesh", "portal-ui-lib", "README")
 FINGERPRINT = SourceFingerprint(content_sha256="a" * 64, embedding_model="voyage-4")
 
 

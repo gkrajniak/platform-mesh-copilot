@@ -13,7 +13,7 @@ from pm_copilot.evals.retrieval import (
     rank_expected,
     smallest_complete_k,
 )
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
+from tests.fakes import KNOWN_LIBRARIES
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 GENERIC_UI = EvalCase(

@@ -19,6 +19,7 @@ from pm_copilot.docs_keeper.review import (
 )
 from pm_copilot.docs_keeper.rules import REVIEW_RULES
 from pm_copilot.documents.chunking import split_markdown
+from tests.fakes import KNOWN_LIBRARIES
 
 TITLE = "openmfp/portal-ui-lib > docs/readme-local-setup.md"
 MARKDOWN = "# Setup\nRun it.\n## Step 2\nOpen the portal.\n"
@@ -134,7 +135,7 @@ def test_report_lists_findings_per_document_and_the_total_cost() -> None:
         DocumentReview("openmfp/portal-ui-lib", [], "claude-haiku-5-5", usage),
     ]
 
-    report = format_report(find_library("openmfp/portal-ui-lib"), reviews)
+    report = format_report(find_library("openmfp/portal-ui-lib", KNOWN_LIBRARIES), reviews)
 
     assert report.startswith("# Docs review: openmfp/portal-ui-lib\n")
     assert f"- **Rule 2 (Headings name the topic)**, `{FINDING.section}`" in report
@@ -144,7 +145,7 @@ def test_report_lists_findings_per_document_and_the_total_cost() -> None:
 
 def test_find_library_rejects_a_library_the_copilot_does_not_cover() -> None:
     with pytest.raises(SystemExit, match="Unknown library 'openmfp/nope'"):
-        find_library("openmfp/nope")
+        find_library("openmfp/nope", KNOWN_LIBRARIES)
 
 
 def test_parse_args_accepts_only_allowed_models() -> None:

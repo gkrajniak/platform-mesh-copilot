@@ -16,7 +16,7 @@ from pm_copilot.github.client import (
     IncompleteFileListError,
     ReadmeNotFoundError,
 )
-from pm_copilot.libraries.repository import KNOWN_LIBRARIES
+from pm_copilot.libraries.config import load_libraries
 
 logger = logging.getLogger("pm_copilot.ingest")
 
@@ -31,11 +31,12 @@ INGESTION_ERRORS = (
 
 
 async def ingest_all(settings: Settings, *, force: bool) -> int:
+    libraries = load_libraries(settings.libraries_file)
     ingested = unchanged = removed = failures = 0
     async with httpx2.AsyncClient() as http, database_sessions(settings) as session_factory:
         github = GitHubClient(http, settings.github_token)
         ingestion = Ingestion(github, create_embedder(settings), session_factory)
-        for library in KNOWN_LIBRARIES:
+        for library in libraries:
             name = f"{library.organization}/{library.name}"
             try:
                 result = await ingestion.ingest_library(library, force=force)
@@ -55,7 +56,7 @@ async def ingest_all(settings: Settings, *, force: bool) -> int:
                 logger.info("%s/%s: removed, no longer on GitHub", name, source_path)
     logger.info(
         "%d libraries, %d failed; documents: %d ingested, %d unchanged, %d removed",
-        len(KNOWN_LIBRARIES),
+        len(libraries),
         failures,
         ingested,
         unchanged,

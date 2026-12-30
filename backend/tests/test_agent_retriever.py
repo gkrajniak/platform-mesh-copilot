@@ -3,7 +3,6 @@ from langchain_core.documents import Document
 
 from pm_copilot.agent.retriever import DocumentChunkRetriever
 from pm_copilot.documents.search import ChunkSearch, DocumentSearch
-from pm_copilot.libraries.models import Organization
 from tests.fakes import FakeSearch, chunk_match
 
 pytestmark = pytest.mark.anyio
@@ -20,7 +19,7 @@ async def test_retriever_returns_chunks_as_langchain_documents() -> None:
                 "portal-server-lib",
                 "Build",
                 "npm run build",
-                organization=Organization.PLATFORM_MESH,
+                organization="platform-mesh",
                 chunk_index=2,
                 distance=0.519,
             )

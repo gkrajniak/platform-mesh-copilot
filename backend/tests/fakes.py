@@ -10,9 +10,12 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from pm_copilot.ask.models import StandaloneQuestion
 from pm_copilot.documents.repository import ChunkMatch, SourceKey
-from pm_copilot.libraries.models import Organization
+from pm_copilot.libraries.config import load_libraries
 
 STANDALONE_QUESTION = "How do I configure portal-ui-lib?"
+
+
+KNOWN_LIBRARIES = load_libraries()
 
 
 @dataclass
@@ -101,7 +104,7 @@ def chunk_match(
     heading: str,
     body: str,
     *,
-    organization: Organization = Organization.OPENMFP,
+    organization: str = "openmfp",
     chunk_index: int = 0,
     distance: float = 0.3,
 ) -> ChunkMatch:

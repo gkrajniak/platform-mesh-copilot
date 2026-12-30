@@ -1,12 +1,12 @@
 from enum import StrEnum
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
+SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+ORGANIZATION_MAX_LENGTH = 50
 
-class Organization(StrEnum):
-    OPENMFP = "openmfp"
-    PLATFORM_MESH = "platform-mesh"
-    LUIGI_PROJECT = "luigi-project"
+Organization = Annotated[str, Field(pattern=SLUG_PATTERN, max_length=ORGANIZATION_MAX_LENGTH)]
 
 
 class LibraryKind(StrEnum):
@@ -19,7 +19,6 @@ class LibraryKind(StrEnum):
     FRAMEWORK = "framework"
 
 
-SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 DOCS_DIRECTORY = "docs"
 DIRECTORY_PATTERN = r"^([a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*)?$"
 
