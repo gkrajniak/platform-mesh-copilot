@@ -1,11 +1,13 @@
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Annotated, Any
 
 from pydantic import AnyHttpUrl, BaseModel, Field, StringConstraints
 
 ACCOUNT_ENTITY = "core_platform-mesh_io_account"
 ACCOUNT_ENTITY_TYPE = f"main.{ACCOUNT_ENTITY}"
+ORGANIZATION_ENTITY = "main"
 ENTITY_LABEL = "ui.platform-mesh.io/entity"
 MANAGED_BY_LABEL = "app.kubernetes.io/managed-by"
 MANAGED_BY = "pm-copilot"
@@ -13,6 +15,17 @@ NAME_PREFIX = "copilot-"
 CONTENT_CONFIGURATION_API_VERSION = "ui.platform-mesh.io/v1alpha1"
 CONTENT_CONFIGURATION_KIND = "ContentConfiguration"
 DEFAULT_ORDER = 900
+
+
+@dataclass(frozen=True)
+class NodeScope:
+    entity_label: str
+    entity_type: str
+
+
+ORGANIZATION_SCOPE = NodeScope(ORGANIZATION_ENTITY, ORGANIZATION_ENTITY)
+ACCOUNT_SCOPE = NodeScope(ACCOUNT_ENTITY, ACCOUNT_ENTITY_TYPE)
+
 
 type PathSegment = Annotated[
     str,
@@ -23,7 +36,7 @@ type Icon = Annotated[str, StringConstraints(max_length=50, pattern=r"^[a-z0-9-]
 
 class NavigationNode(BaseModel):
     label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)] = (
-        Field(description="Text of the node in the account's side navigation")
+        Field(description="Text of the node in the side navigation")
     )
     path_segment: PathSegment = Field(
         description="URL path segment of the node: lowercase letters, digits and dashes"
@@ -50,12 +63,12 @@ def content_configuration_name(node: NavigationNode) -> str:
     return f"{NAME_PREFIX}{node.path_segment}"
 
 
-def luigi_node(node: NavigationNode) -> dict[str, Any]:
+def luigi_node(node: NavigationNode, scope: NodeScope) -> dict[str, Any]:
     luigi: dict[str, Any] = {
         "pathSegment": node.path_segment,
         "label": node.label,
         "order": node.order,
-        "entityType": ACCOUNT_ENTITY_TYPE,
+        "entityType": scope.entity_type,
         "url": str(node.url),
     }
     if node.icon:
@@ -65,17 +78,19 @@ def luigi_node(node: NavigationNode) -> dict[str, Any]:
     return luigi
 
 
-def build_content_configuration(node: NavigationNode) -> dict[str, Any]:
+def build_content_configuration(
+    node: NavigationNode, scope: NodeScope = ACCOUNT_SCOPE
+) -> dict[str, Any]:
     content = {
         "name": node.path_segment,
-        "luigiConfigFragment": {"data": {"nodes": [luigi_node(node)]}},
+        "luigiConfigFragment": {"data": {"nodes": [luigi_node(node, scope)]}},
     }
     return {
         "apiVersion": CONTENT_CONFIGURATION_API_VERSION,
         "kind": CONTENT_CONFIGURATION_KIND,
         "metadata": {
             "name": content_configuration_name(node),
-            "labels": {ENTITY_LABEL: ACCOUNT_ENTITY, MANAGED_BY_LABEL: MANAGED_BY},
+            "labels": {ENTITY_LABEL: scope.entity_label, MANAGED_BY_LABEL: MANAGED_BY},
         },
         "spec": {
             "inlineConfiguration": {

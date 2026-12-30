@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -126,3 +127,29 @@ def test_counts_ready_only_for_the_current_generation() -> None:
     assert summary("True", generation=2, observed=2).ready
     assert not summary("False").ready
     assert ContentConfigurationSummary("x", [Condition("Ready", "True")]).ready
+
+
+@pytest.mark.parametrize(
+    ("kcp_path", "entity_label", "entity_type"),
+    [
+        ("root:orgs:sub", "main", "main"),
+        ("root:orgs:sub:a1", "core_platform-mesh_io_account", "main.core_platform-mesh_io_account"),
+        (
+            "root:orgs:sub:a1:team",
+            "core_platform-mesh_io_account",
+            "main.core_platform-mesh_io_account",
+        ),
+    ],
+)
+async def test_writes_the_node_for_the_level_that_is_open(
+    kcp_path: str, entity_label: str, entity_type: str
+) -> None:
+    gateway = FakeGateway([summary("True")])
+    access = AccountAccess(SecretStr("id-token"), kcp_path)
+
+    await apply_navigation_node(gateway, access, DOCS, sleep=no_sleep)
+
+    [(_, content_configuration, _)] = gateway.writes
+    assert content_configuration["metadata"]["labels"]["ui.platform-mesh.io/entity"] == entity_label
+    content = json.loads(content_configuration["spec"]["inlineConfiguration"]["content"])
+    assert content["luigiConfigFragment"]["data"]["nodes"][0]["entityType"] == entity_type
