@@ -15,6 +15,7 @@ const STATUS_TEXT: Record<ProposalOperation, Record<ProposalState['status'], str
     'not-ready': 'Created, but not Ready after 30 seconds. Ask the copilot about it later.',
     cancelled: 'Cancelled. Nothing was created.',
     failed: null,
+    expired: 'Not applied before this chat was closed. Ask again to propose it for the open account.',
   },
   update: {
     pending: null,
@@ -23,6 +24,7 @@ const STATUS_TEXT: Record<ProposalOperation, Record<ProposalState['status'], str
     'not-ready': 'Updated, but not Ready after 30 seconds. Ask the copilot about it later.',
     cancelled: 'Cancelled. Nothing was changed.',
     failed: null,
+    expired: 'Not applied before this chat was closed. Ask again to propose it for the open account.',
   },
 }
 

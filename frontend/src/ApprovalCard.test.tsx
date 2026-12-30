@@ -54,4 +54,11 @@ describe('ApprovalCard', () => {
     const off = render({ ...pending, node: { ...pending.node, loading_indicator: false } })
     expect(off).toContain('loading indicator is turned off')
   })
+
+  it('explains a card that expired with its chat', () => {
+    const html = render({ ...pending, status: 'expired' })
+
+    expect(html).toContain('Not applied before this chat was closed')
+    expect(html).not.toContain('>Apply</button>')
+  })
 })

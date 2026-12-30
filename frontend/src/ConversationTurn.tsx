@@ -19,27 +19,43 @@ interface ConversationTurnProps {
 
 function ignore() {}
 
-export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: ConversationTurnProps) {
-  const { question, modelName, answer } = turn
-  const [copyResult, setCopyResult] = useState<CopyResult | null>(null)
+function useCopyFeedback(): [CopyResult | null, (text: string) => Promise<void>] {
+  const [result, setResult] = useState<CopyResult | null>(null)
 
   useEffect(() => {
-    if (!copyResult) {
+    if (!result) {
       return
     }
-    const timer = setTimeout(() => setCopyResult(null), COPY_FEEDBACK_MS)
+    const timer = setTimeout(() => setResult(null), COPY_FEEDBACK_MS)
     return () => clearTimeout(timer)
-  }, [copyResult])
+  }, [result])
 
-  async function copyAnswer() {
-    setCopyResult(await copyToClipboard(answer.text))
+  async function copy(text: string) {
+    setResult(await copyToClipboard(text))
   }
+
+  return [result, copy]
+}
+
+export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: ConversationTurnProps) {
+  const { question, modelName, answer } = turn
+  const [answerCopy, copyAnswer] = useCopyFeedback()
+  const [promptCopy, copyPrompt] = useCopyFeedback()
 
   return (
     <article className="flex flex-col gap-3">
-      <p className="self-end rounded-lg bg-slate-100 px-4 py-2 whitespace-pre-wrap text-slate-900">
-        {question}
-      </p>
+      <div className="flex flex-col items-end gap-1">
+        <p className="rounded-lg bg-slate-100 px-4 py-2 whitespace-pre-wrap text-slate-900">
+          {question}
+        </p>
+        <button
+          type="button"
+          onClick={() => void copyPrompt(question)}
+          className="rounded-lg px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100"
+        >
+          {promptCopy ? COPY_LABELS[promptCopy] : 'Copy prompt'}
+        </button>
+      </div>
 
       {answer.toolCalls.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm text-slate-500">
@@ -62,10 +78,10 @@ export function ConversationTurn({ turn, onApply = ignore, onCancel = ignore }: 
             {answer.status !== 'streaming' && (
               <button
                 type="button"
-                onClick={() => void copyAnswer()}
+                onClick={() => void copyAnswer(answer.text)}
                 className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-100"
               >
-                {copyResult ? COPY_LABELS[copyResult] : 'Copy answer'}
+                {answerCopy ? COPY_LABELS[answerCopy] : 'Copy answer'}
               </button>
             )}
           </div>

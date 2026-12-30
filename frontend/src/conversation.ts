@@ -8,15 +8,17 @@ export interface Turn {
 }
 
 export interface ConversationState {
+  chatId: string | null
   turns: Turn[]
 }
 
 export type ConversationAction =
-  | { type: 'ask'; turnId: number; question: string; modelName?: string }
+  | { type: 'ask'; turnId: number; question: string; modelName?: string; chatId: string }
+  | { type: 'load'; chatId: string; turns: Turn[] }
   | { type: 'answer'; turnId: number; action: AnswerAction }
   | { type: 'reset' }
 
-export const initialConversation: ConversationState = { turns: [] }
+export const initialConversation: ConversationState = { chatId: null, turns: [] }
 
 export function conversationReducer(
   state: ConversationState,
@@ -25,6 +27,7 @@ export function conversationReducer(
   switch (action.type) {
     case 'ask':
       return {
+        chatId: state.chatId ?? action.chatId,
         turns: [
           ...state.turns,
           {
@@ -37,12 +40,15 @@ export function conversationReducer(
       }
     case 'answer':
       return {
+        ...state,
         turns: state.turns.map((turn) =>
           turn.id === action.turnId
             ? { ...turn, answer: answerReducer(turn.answer, action.action) }
             : turn,
         ),
       }
+    case 'load':
+      return { chatId: action.chatId, turns: action.turns }
     case 'reset':
       return initialConversation
   }

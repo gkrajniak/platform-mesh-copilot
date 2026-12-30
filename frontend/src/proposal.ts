@@ -1,6 +1,13 @@
 import type { Proposal } from './api/content-configurations'
 
-export type ProposalStatus = 'pending' | 'applying' | 'applied' | 'not-ready' | 'cancelled' | 'failed'
+export type ProposalStatus =
+  | 'pending'
+  | 'applying'
+  | 'applied'
+  | 'not-ready'
+  | 'cancelled'
+  | 'failed'
+  | 'expired'
 
 export interface ProposalState extends Proposal {
   status: ProposalStatus
