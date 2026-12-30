@@ -72,7 +72,7 @@ async def write_navigation_node(
     *,
     dry_run: bool,
 ) -> ContentConfigurationSummary:
-    content_configuration = build_content_configuration(node)
+    content_configuration = build_content_configuration(node, access.node_scope)
     if operation == "update":
         return await gateway.update_content_configuration(
             access, content_configuration, dry_run=dry_run

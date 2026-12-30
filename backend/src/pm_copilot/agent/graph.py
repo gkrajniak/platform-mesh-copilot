@@ -356,8 +356,10 @@ def build_tools(
     @tool(
         PROPOSE_NAVIGATION_NODE_TOOL_NAME,
         description=(
-            "Propose a node in the side navigation of the Platform Mesh account the user has "
-            "open in the portal: a ContentConfiguration that shows the URL in the portal. If the "
+            "Propose a node in the side navigation of the Platform Mesh organization or account "
+            "the user has open in the portal: a ContentConfiguration that shows the URL in the "
+            "portal. On an organization the node shows on the organization's pages, on an "
+            "account on that account's pages. If the "
             "copilot already created a node with this path segment, it proposes to update that "
             "node with the given fields instead; to change such a node, pass all its fields "
             "from list_account_content with the changes. It checks the change with a dry run "
@@ -403,7 +405,9 @@ def build_tools(
             ) from error
         except GATEWAY_ERRORS as error:
             raise ToolException(f"The dry run failed, nothing was changed: {error}") from error
-        runtime.stream_writer(AgentProposal(node, build_content_configuration(node), operation))
+        runtime.stream_writer(
+            AgentProposal(node, build_content_configuration(node, access.node_scope), operation)
+        )
         change = "update of" if operation == "update" else "new"
         result = (
             f"The dry run of the {change} ContentConfiguration {content_configuration_name(node)} "

@@ -4,6 +4,7 @@ import pytest
 from pydantic import AnyHttpUrl, ValidationError
 
 from pm_copilot.account.content import (
+    ORGANIZATION_SCOPE,
     NavigationNode,
     build_content_configuration,
     is_copilot_managed,
@@ -115,3 +116,11 @@ def test_leaves_out_the_loading_indicator_by_default() -> None:
     )
 
     assert "loadingIndicator" not in content["luigiConfigFragment"]["data"]["nodes"][0]
+
+
+def test_builds_a_content_configuration_for_organization_pages() -> None:
+    content_configuration = build_content_configuration(DOCS, ORGANIZATION_SCOPE)
+
+    assert content_configuration["metadata"]["labels"]["ui.platform-mesh.io/entity"] == "main"
+    content = json.loads(content_configuration["spec"]["inlineConfiguration"]["content"])
+    assert content["luigiConfigFragment"]["data"]["nodes"][0]["entityType"] == "main"

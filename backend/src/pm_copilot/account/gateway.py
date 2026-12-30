@@ -6,10 +6,18 @@ from typing import Any
 import httpx2
 from pydantic import SecretStr
 
-from pm_copilot.account.content import is_copilot_managed, luigi_nodes_of, navigation_node_of
+from pm_copilot.account.content import (
+    ACCOUNT_SCOPE,
+    ORGANIZATION_SCOPE,
+    NodeScope,
+    is_copilot_managed,
+    luigi_nodes_of,
+    navigation_node_of,
+)
 
 KCP_PATH_PATTERN = re.compile(r"^root:orgs(:[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 KCP_PATH_PLACEHOLDER = "{kcp_path}"
+ORGANIZATIONS_PATH = "root:orgs"
 
 CONDITION_FIELDS = "conditions { type status reason message observedGeneration }"
 CONTENT_CONFIGURATION_FIELDS = (
@@ -99,6 +107,14 @@ class AccountAccess:
     def __post_init__(self) -> None:
         if not KCP_PATH_PATTERN.fullmatch(self.kcp_path):
             raise InvalidKcpPathError(self.kcp_path)
+
+    @property
+    def is_organization(self) -> bool:
+        return self.kcp_path.rsplit(":", 1)[0] == ORGANIZATIONS_PATH
+
+    @property
+    def node_scope(self) -> NodeScope:
+        return ORGANIZATION_SCOPE if self.is_organization else ACCOUNT_SCOPE
 
 
 @dataclass(frozen=True)
