@@ -113,6 +113,11 @@ class AccountAccess:
         return self.kcp_path.rsplit(":", 1)[0] == ORGANIZATIONS_PATH
 
     @property
+    def organization_path(self) -> str:
+        organization = self.kcp_path.removeprefix(f"{ORGANIZATIONS_PATH}:").split(":")[0]
+        return f"{ORGANIZATIONS_PATH}:{organization}"
+
+    @property
     def node_scope(self) -> NodeScope:
         return ORGANIZATION_SCOPE if self.is_organization else ACCOUNT_SCOPE
 

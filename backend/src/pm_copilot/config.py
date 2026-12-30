@@ -45,6 +45,8 @@ class Settings(BaseSettings):
 
     gateway_url: str = "https://pm.127-0-0-1.sslip.io:31000/gateway/api/clusters/{kcp_path}/graphql"
     gateway_ca_file: Path | None = None
+    kcp_url: str = "https://kcp.api.pm.127-0-0-1.sslip.io:31000"
+    kcp_ca_file: Path | None = None
     url_check_allow_local: bool = False
 
     langfuse_public_key: str | None = None

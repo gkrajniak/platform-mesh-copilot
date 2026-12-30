@@ -57,6 +57,7 @@ from pm_copilot.account.gateway import (
     GatewayQueryError,
     format_content_configurations,
 )
+from pm_copilot.account.portal_view import PortalContentView, format_portal_views
 from pm_copilot.ask.models import TextDelta
 from pm_copilot.ask.service import (
     FALLBACK_BETA,
@@ -262,6 +263,7 @@ def build_tools(
     readmes: ReadmeReader,
     account_gateway: AccountGateway | None,
     url_inspector: UrlInspector | None = None,
+    portal_view: PortalContentView | None = None,
 ) -> list[BaseTool]:
     readme_input = with_organizations(ReadmeToolInput, readmes.organizations)
     document_input = with_organizations(DocumentToolInput, readmes.organizations)
@@ -333,7 +335,9 @@ def build_tools(
         description=(
             "List the ContentConfigurations (extra portal navigation nodes and views) of the "
             "Platform Mesh account the user has open in the portal, with their conditions "
-            "and their Luigi nodes; nodes the copilot did not create are read-only. "
+            "and their Luigi nodes; nodes the copilot did not create are read-only. It also "
+            "lists the nodes the portal adds to these pages from elsewhere, read-only: from the "
+            "organization (nodes for all its accounts), the platform and providers. "
             "It runs with the user's own permissions. Use it when the user asks what the open "
             "account contains, to compare a node that does not work with one that does, or "
             "before proposing a change to it."
@@ -351,7 +355,13 @@ def build_tools(
             ) from error
         except GATEWAY_ERRORS as error:
             raise ToolException(f"Reading the account failed: {error}") from error
-        return format_content_configurations(access.kcp_path, items)
+        listing = format_content_configurations(access.kcp_path, items)
+        if portal_view is None:
+            return listing
+        shown = format_portal_views(
+            {item.name for item in items}, await portal_view.shown_on(access)
+        )
+        return "\n".join([listing, *shown])
 
     @tool(
         PROPOSE_NAVIGATION_NODE_TOOL_NAME,
@@ -505,6 +515,7 @@ class CopilotAgent:
         model_choices: Mapping[ClaudeModel, BaseChatModel] | None = None,
         account_gateway: AccountGateway | None = None,
         url_inspector: UrlInspector | None = None,
+        portal_view: PortalContentView | None = None,
     ) -> None:
         self._retriever = retriever
         self._langfuse = langfuse
@@ -526,7 +537,7 @@ class CopilotAgent:
         ]
         self._graph = create_agent(
             model,
-            tools=build_tools(retriever, readmes, account_gateway, url_inspector),
+            tools=build_tools(retriever, readmes, account_gateway, url_inspector, portal_view),
             system_prompt=build_agent_system_prompt(libraries),
             middleware=middleware,
             context_schema=AgentContext,
